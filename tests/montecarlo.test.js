@@ -62,3 +62,15 @@ test("README contains Box-Muller, NPV/IRR, and Stage-Gate formulas in ES, FR, an
   assert.match(readme, /Français/);
   assert.match(readme, /English/);
 });
+
+test("buildScenariosCSV formats 10,000 scenarios with headers and cash flows", async () => {
+  const { buildScenariosCSV } = await import("../src/montecarlo.js");
+  const sample = Array.from({ length: 10000 }, (_, i) => ({
+    npv: 12000 + i, irr: 0.145, cashFlows: [-250000, 85000, 95200, 106624, 119418.88]
+  }));
+  const csv = buildScenariosCSV(sample);
+  const lines = csv.split("\n");
+  assert.equal(lines.length, 10001);
+  assert.equal(lines[0], "scenario,npv_eur,irr_pct,cf0,cf1,cf2,cf3,cf4");
+  assert.match(lines[1], /^1,12000\.00,14\.5000,-250000\.00/);
+});

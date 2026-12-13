@@ -1907,5 +1907,15 @@
       runSimulation();
     })();
   </script>
+<button id="exportCsvBtn" type="button" style="margin:8px 0">CSV (10k)</button>
+<script type="module">
+import { buildScenariosCSV, computeIRR } from "./src/montecarlo.js";
+document.getElementById("exportCsvBtn")?.addEventListener("click", () => {
+  const rows = (window.__lastScenarios || []).map((s) => ({ ...s, irr: computeIRR(s.cashFlows) }));
+  const blob = new Blob([buildScenariosCSV(rows)], { type: "text/csv;charset=utf-8;" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "montecarlo_10k.csv" });
+  a.click();
+});
+</script>
 </body>
 </html>

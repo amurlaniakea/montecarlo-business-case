@@ -38,3 +38,13 @@ export function percentile(sortedValues, p) {
   const lo = Math.floor(idx), hi = Math.ceil(idx);
   return lo === hi ? sortedValues[lo] : sortedValues[lo] + (sortedValues[hi] - sortedValues[lo]) * (idx - lo);
 }
+export function buildScenariosCSV(rows) {
+  const header = "scenario,npv_eur,irr_pct,cf0,cf1,cf2,cf3,cf4";
+  const lines = rows.map((r, idx) => [
+    idx + 1,
+    r.npv.toFixed(2),
+    Number.isFinite(r.irr) ? (r.irr * 100).toFixed(4) : "",
+    ...r.cashFlows.map((cf) => cf.toFixed(2))
+  ].join(","));
+  return [header, ...lines].join("\n");
+}

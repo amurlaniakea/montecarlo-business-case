@@ -1,19 +1,1911 @@
-<!doctype html>
-<html>
-	<head>
-		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width" />
-		<title>My static Space</title>
-		<link rel="stylesheet" href="style.css" />
-	</head>
-	<body>
-		<div class="card">
-			<h1>Welcome to your static Space!</h1>
-			<p>You can modify this app directly by editing <i>index.html</i> in the Files and versions tab.</p>
-			<p>
-				Also don't forget to check the
-				<a href="https://huggingface.co/docs/hub/spaces" target="_blank">Spaces documentation</a>.
-			</p>
-		</div>
-	</body>
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Author: Pedro Sordo Martínez (amurlaniakea) <amurlaniakea@gmail.com> -->
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monte Carlo Business Case Lab — VAN / TIR | NPV / IRR</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & THEME VARIABLES (Obsidian Dark Default + Crisp Light Mode)
+       ========================================================================== */
+    :root {
+      --bg-body: #090a0f;
+      --bg-surface: #11131c;
+      --bg-surface-elevated: #171a26;
+      --bg-input: #0c0e14;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent-cyan: #00e5ff;
+      --accent-cyan-dim: rgba(0, 229, 255, 0.14);
+      --accent-green: #00e676;
+      --accent-green-dim: rgba(0, 230, 118, 0.14);
+      --accent-red: #ff3b5c;
+      --accent-red-dim: rgba(255, 59, 92, 0.15);
+      --accent-amber: #ffab00;
+      --accent-amber-dim: rgba(255, 171, 0, 0.14);
+      --shadow-card: 0 12px 32px -8px rgba(0, 0, 0, 0.65);
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 6px;
+    }
+
+    html[data-theme="light"] {
+      --bg-body: #f1f5f9;
+      --bg-surface: #ffffff;
+      --bg-surface-elevated: #f8fafc;
+      --bg-input: #f1f5f9;
+      --border-subtle: rgba(15, 23, 42, 0.1);
+      --border-strong: rgba(15, 23, 42, 0.2);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent-cyan: #0284c7;
+      --accent-cyan-dim: rgba(2, 132, 199, 0.1);
+      --accent-green: #059669;
+      --accent-green-dim: rgba(5, 150, 105, 0.12);
+      --accent-red: #e11d48;
+      --accent-red-dim: rgba(225, 29, 72, 0.1);
+      --accent-amber: #d97706;
+      --accent-amber-dim: rgba(217, 119, 6, 0.12);
+      --shadow-card: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-body);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* ==========================================================================
+       HEADER & NAVIGATION BAR
+       ========================================================================== */
+    header {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 1rem 1.5rem;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(12px);
+    }
+
+    .header-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .brand-block {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, var(--accent-cyan-dim), var(--accent-green-dim));
+      border: 1px solid var(--accent-cyan);
+      display: grid;
+      place-items: center;
+      color: var(--accent-cyan);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .badge-version {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 0.15rem 0.45rem;
+      border-radius: 999px;
+      background: var(--accent-cyan-dim);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(0, 229, 255, 0.3);
+    }
+
+    .brand-subtitle {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+
+    .lang-group {
+      display: inline-flex;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+    }
+
+    .lang-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.35rem 0.6rem;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .lang-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .lang-btn.active {
+      background: var(--accent-cyan);
+      color: #05070a;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      padding: 0.42rem 0.75rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--accent-cyan);
+    }
+
+    /* ==========================================================================
+       MAIN LAYOUT GRID
+       ========================================================================== */
+    main {
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 1.5rem;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 400px 1fr;
+      gap: 1.5rem;
+      align-items: start;
+    }
+
+    @media (max-width: 1060px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 1.35rem;
+      box-shadow: var(--shadow-card);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 1.15rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .card-title {
+      font-size: 0.98rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    /* ==========================================================================
+       CONTROLS PANEL (Sliders + Synced Numeric Inputs)
+       ========================================================================== */
+    .control-group {
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 0.9rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .control-group-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      margin-bottom: 0.65rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .param-row {
+      margin-bottom: 0.65rem;
+    }
+
+    .param-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .param-label-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.3rem;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .num-input-wrap {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 0.15rem 0.45rem;
+    }
+
+    .num-input-wrap input {
+      width: 82px;
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-align: right;
+      outline: none;
+    }
+
+    .num-unit {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-left: 0.25rem;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: var(--bg-input);
+      border-radius: 999px;
+      outline: none;
+      border: 1px solid var(--border-subtle);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      border: 2px solid var(--bg-surface);
+      box-shadow: 0 0 8px rgba(0, 229, 255, 0.5);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      border: 2px solid var(--bg-surface);
+      cursor: pointer;
+    }
+
+    /* Stage-Gate Real Option Card */
+    .stage-gate-box {
+      background: linear-gradient(135deg, var(--accent-amber-dim), transparent);
+      border: 1px solid rgba(255, 171, 0, 0.35);
+      border-radius: var(--radius-md);
+      padding: 0.95rem;
+      margin-bottom: 1rem;
+    }
+
+    .toggle-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      cursor: pointer;
+    }
+
+    .toggle-title {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--accent-amber);
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 46px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider-round {
+      position: absolute;
+      inset: 0;
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      transition: 0.2s;
+      cursor: pointer;
+    }
+
+    .slider-round::before {
+      content: "";
+      position: absolute;
+      height: 18px;
+      width: 18px;
+      left: 2px;
+      bottom: 2px;
+      background-color: var(--text-secondary);
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+
+    .switch input:checked + .slider-round {
+      background-color: var(--accent-amber);
+      border-color: var(--accent-amber);
+    }
+
+    .switch input:checked + .slider-round::before {
+      transform: translateX(22px);
+      background-color: #090a0f;
+    }
+
+    .stage-gate-desc {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      margin-top: 0.5rem;
+    }
+
+    .stage-gate-stat {
+      margin-top: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--accent-amber);
+      font-weight: 600;
+    }
+
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.6rem;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-cyan), #00b8d4);
+      color: #05070a;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 0.65rem 1rem;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      transition: filter 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.99);
+    }
+
+    .btn-secondary {
+      background: var(--bg-surface-elevated);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 0.65rem 0.85rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover {
+      color: var(--text-primary);
+      border-color: var(--text-secondary);
+    }
+
+    /* ==========================================================================
+       RESULTS PANEL: KPI CARDS & CANVAS HISTOGRAM
+       ========================================================================== */
+    .results-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 0.85rem;
+    }
+
+    .kpi-card {
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 0.95rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .kpi-card::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--kpi-accent, var(--accent-cyan));
+    }
+
+    .kpi-label {
+      font-size: 0.74rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      margin-bottom: 0.35rem;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 1.32rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .kpi-sub {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.3rem;
+    }
+
+    .text-green { color: var(--accent-green); }
+    .text-red { color: var(--accent-red); }
+    .text-cyan { color: var(--accent-cyan); }
+    .text-amber { color: var(--accent-amber); }
+
+    /* Chart Container */
+    .chart-wrapper {
+      position: relative;
+      width: 100%;
+      height: 390px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    canvas#histogramCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      margin-top: 0.75rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .perf-pill {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      background: var(--accent-green-dim);
+      color: var(--accent-green);
+      border: 1px solid rgba(0, 230, 118, 0.25);
+    }
+
+    /* Cash Flow Table Preview */
+    .cf-table-wrap {
+      overflow-x: auto;
+      margin-top: 0.5rem;
+    }
+
+    table.cf-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+    }
+
+    table.cf-table th,
+    table.cf-table td {
+      padding: 0.55rem 0.7rem;
+      text-align: right;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    table.cf-table th:first-child,
+    table.cf-table td:first-child {
+      text-align: left;
+      font-family: var(--font-sans);
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    table.cf-table th {
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 0.72rem;
+    }
+
+    /* ==========================================================================
+       SCIENTIFIC & DIDACTIC METHODOLOGY SECTION
+       ========================================================================== */
+    .science-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin-top: 0.75rem;
+    }
+
+    .science-item {
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 1rem;
+    }
+
+    .science-item h3 {
+      font-size: 0.88rem;
+      color: var(--accent-cyan);
+      margin-bottom: 0.4rem;
+    }
+
+    .science-item p {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      margin-bottom: 0.5rem;
+    }
+
+    .doi-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      background: var(--bg-input);
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      border: 1px solid var(--border-subtle);
+      text-decoration: none;
+    }
+
+    .doi-badge:hover {
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    /* ==========================================================================
+       FOOTER (Required Signature & Motto)
+       ========================================================================== */
+    footer {
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-subtle);
+      padding: 1.35rem 1.5rem;
+      margin-top: 2rem;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .footer-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .motto {
+      font-style: italic;
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .signature-link {
+      text-decoration: none;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      padding: 0.25rem 0.6rem;
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .sig-mago { color: #00e676; }
+    .sig-spain { color: #ff3b5c; }
+  </style>
+</head>
+<body>
+  <!-- ========================================================================
+       HEADER
+       ======================================================================== -->
+  <header>
+    <div class="header-inner">
+      <div class="brand-block">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M3 3v18h18" />
+            <path d="M7 15c2-6 4-9 6-9s4 4 7 9" />
+            <circle cx="13" cy="6" r="2" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">
+            <span data-i18n="appTitle">Laboratorio Financiero Monte Carlo (VAN / TIR)</span>
+            <span class="badge-version">N = 10,000 · Float64</span>
+          </div>
+          <div class="brand-subtitle" data-i18n="appSubtitle">
+            Simulación estocástica de proyectos a 4 años con Transformada de Box-Muller y Opciones Reales Stage-Gate
+          </div>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="lang-group" role="group" aria-label="Language selector">
+          <button type="button" class="lang-btn active" data-lang="es">ES</button>
+          <button type="button" class="lang-btn" data-lang="fr">FR</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+        </div>
+
+        <button type="button" class="icon-btn" id="themeToggle" aria-label="Toggle theme">
+          <span id="themeIcon">☀️</span>
+          <span data-i18n="themeBtn">Tema</span>
+        </button>
+
+        <a class="icon-btn" href="https://github.com/amurlaniakea/montecarlo-business-case" target="_blank" rel="noopener noreferrer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2.01c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       MAIN WORKSPACE
+       ======================================================================== -->
+  <main>
+    <div class="workspace-grid">
+      <!-- LEFT PANEL: PARAMETERS & STAGE-GATE -->
+      <section class="card" aria-labelledby="controlsHeading">
+        <div class="card-header">
+          <h2 class="card-title" id="controlsHeading" data-i18n="controlsTitle">1. Parámetros Estocásticos</h2>
+          <span class="perf-pill" id="execTimeBadge">0.0 ms</span>
+        </div>
+
+        <!-- CAPEX INITIAL -->
+        <div class="control-group">
+          <div class="control-group-title">
+            <span data-i18n="capexGroup">CAPEX Inicial (Año 0)</span>
+            <span>N(μ, σ²)</span>
+          </div>
+          <div class="param-row">
+            <div class="param-label-line">
+              <label for="capexMeanNum" data-i18n="meanLabel">Media (μ)</label>
+              <div class="num-input-wrap">
+                <input type="number" id="capexMeanNum" value="250000" min="50000" max="1000000" step="5000" />
+                <span class="num-unit">€</span>
+              </div>
+            </div>
+            <input type="range" id="capexMeanRange" value="250000" min="50000" max="1000000" step="5000" />
+          </div>
+          <div class="param-row">
+            <div class="param-label-line">
+              <label for="capexStdNum" data-i18n="stdLabel">Desvío estándar (σ)</label>
+              <div class="num-input-wrap">
+                <input type="number" id="capexStdNum" value="42000" min="0" max="250000" step="1000" />
+                <span class="num-unit">€</span>
+              </div>
+            </div>
+            <input type="range" id="capexStdRange" value="42000" min="0" max="250000" step="1000" />
+          </div>
+        </div>
+
+        <!-- YEAR 1 CASH FLOW -->
+        <div class="control-group">
+          <div class="control-group-title">
+            <span data-i18n="cf1Group">Flujo Neto Año 1 (CF₁)</span>
+            <span>N(μ, σ²)</span>
+          </div>
+          <div class="param-row">
+            <div class="param-label-line">
+              <label for="cf1MeanNum" data-i18n="meanLabel">Media (μ)</label>
+              <div class="num-input-wrap">
+                <input type="number" id="cf1MeanNum" value="85000" min="10000" max="500000" step="2500" />
+                <span class="num-unit">€</span>
+              </div>
+            </div>
+            <input type="range" id="cf1MeanRange" value="85000" min="10000" max="500000" step="2500" />
+          </div>
+          <div class="param-row">
+            <div class="param-label-line">
+              <label for="cf1StdNum" data-i18n="stdLabel">Desvío estándar (σ)</label>
+              <div class="num-input-wrap">
+                <input type="number" id="cf1StdNum" value="26000" min="0" max="150000" step="1000" />
+                <span class="num-unit">€</span>
+              </div>
+            </div>
+            <input type="range" id="cf1StdRange" value="26000" min="0" max="150000" step="1000" />
+          </div>
+        </div>
+
+        <!-- ANNUAL GROWTH g (YEARS 2-4) -->
+        <div class="control-group">
+          <div class="control-group-title">
+            <span data-i18n="growthGroup">Crecimiento Anual 'g' (Años 2–4)</span>
+            <span>N(μ, σ²)</span>
+          </div>
+          <div class="param-row">
+            <div class="param-label-line">
+              <label for="gMeanNum" data-i18n="meanLabel">Media (μ)</label>
+              <div class="num-input-wrap">
+                <input type="number" id="gMeanNum" value="12.0" min="-20" max="60" step="0.5" />
+                <span class="num-unit">%</span>
+              </div>
+            </div>
+            <input type="range" id="gMeanRange" value="12.0" min="-20" max="60" step="0.5" />
+          </div>
+          <div class="param-row">
+            <div class="param-label-line">
+              <label for="gStdNum" data-i18n="stdLabel">Desvío estándar (σ)</label>
+              <div class="num-input-wrap">
+                <input type="number" id="gStdNum" value="8.0" min="0" max="40" step="0.5" />
+                <span class="num-unit">%</span>
+              </div>
+            </div>
+            <input type="range" id="gStdRange" value="8.0" min="0" max="40" step="0.5" />
+          </div>
+        </div>
+
+        <!-- WACC DISCOUNT RATE -->
+        <div class="control-group">
+          <div class="control-group-title">
+            <span data-i18n="waccGroup">Tasa de Descuento / WACC</span>
+            <span>k</span>
+          </div>
+          <div class="param-row">
+            <div class="param-label-line">
+              <label for="waccNum" data-i18n="waccLabel">Coste de Capital (WACC)</label>
+              <div class="num-input-wrap">
+                <input type="number" id="waccNum" value="10.0" min="1" max="30" step="0.5" />
+                <span class="num-unit">%</span>
+              </div>
+            </div>
+            <input type="range" id="waccRange" value="10.0" min="1" max="30" step="0.5" />
+          </div>
+        </div>
+
+        <!-- STAGE-GATE REAL OPTION -->
+        <div class="stage-gate-box">
+          <label class="toggle-header" for="stageGateToggle">
+            <span class="toggle-title" data-i18n="stageGateTitle">Activar Stage-Gate (90k + 160k €)</span>
+            <span class="switch">
+              <input type="checkbox" id="stageGateToggle" />
+              <span class="slider-round"></span>
+            </span>
+          </label>
+          <p class="stage-gate-desc" data-i18n="stageGateDesc">
+            Opción real de abandono: compromete 90.000 € en Año 0. Si CF₁ &lt; (μ₁ − σ₁), se detiene el proyecto tras Año 1 ahorrando el tramo restante de CAPEX.
+          </p>
+          <div class="stage-gate-stat" id="stageGateStat">—</div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn-primary" id="rerollBtn">
+            <span>🎲</span>
+            <span data-i18n="rerollBtn">Nueva Simulación (10.000)</span>
+          </button>
+          <button type="button" class="btn-secondary" id="resetBtn" data-i18n="resetBtn">Reset</button>
+        </div>
+      </section>
+
+      <!-- RIGHT PANEL: KPI CARDS, HISTOGRAM & CASH FLOW SCHEDULE -->
+      <section class="results-stack" aria-labelledby="resultsHeading">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title" id="resultsHeading" data-i18n="resultsTitle">2. Resultados Financieros y Distribución de Riesgo</h2>
+            <span style="font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-secondary);" id="irrSummaryBadge">
+              TIR Base: — | TIR P50: —
+            </span>
+          </div>
+
+          <!-- KPI CARDS -->
+          <div class="kpi-grid">
+            <div class="kpi-card" style="--kpi-accent: var(--accent-cyan);">
+              <div class="kpi-label" data-i18n="kpiBase">VAN Determinista (Base)</div>
+              <div class="kpi-value text-cyan" id="kpiBaseNpv">—</div>
+              <div class="kpi-sub" id="kpiBaseIrr">TIR Base: —</div>
+            </div>
+
+            <div class="kpi-card" style="--kpi-accent: var(--accent-red);">
+              <div class="kpi-label" data-i18n="kpiP10">VAN P10 (Adverso)</div>
+              <div class="kpi-value" id="kpiP10">—</div>
+              <div class="kpi-sub" data-i18n="kpiP10Sub">Percentil 10% (VaR 90%)</div>
+            </div>
+
+            <div class="kpi-card" style="--kpi-accent: var(--accent-green);">
+              <div class="kpi-label" data-i18n="kpiP50">VAN P50 (Mediana)</div>
+              <div class="kpi-value" id="kpiP50">—</div>
+              <div class="kpi-sub" id="kpiP50Irr">TIR P50: —</div>
+            </div>
+
+            <div class="kpi-card" style="--kpi-accent: var(--accent-green);">
+              <div class="kpi-label" data-i18n="kpiP90">VAN P90 (Favorable)</div>
+              <div class="kpi-value" id="kpiP90">—</div>
+              <div class="kpi-sub" data-i18n="kpiP90Sub">Percentil 90%</div>
+            </div>
+
+            <div class="kpi-card" style="--kpi-accent: var(--accent-amber);">
+              <div class="kpi-label" data-i18n="kpiRisk">Riesgo P(VAN &lt; 0)</div>
+              <div class="kpi-value" id="kpiLossProb">—</div>
+              <div class="kpi-sub" id="kpiLossCount">0 / 10.000 escenarios</div>
+            </div>
+          </div>
+
+          <!-- HISTOGRAM CANVAS -->
+          <div style="margin-top: 1.25rem;">
+            <div class="chart-wrapper" id="chartContainer">
+              <canvas id="histogramCanvas"></canvas>
+            </div>
+            <div class="chart-legend">
+              <div class="legend-items">
+                <span class="legend-item"><span class="dot" style="background: var(--accent-red);"></span> <span data-i18n="legLoss">Destrucción de valor (VAN &lt; 0)</span></span>
+                <span class="legend-item"><span class="dot" style="background: var(--accent-green);"></span> <span data-i18n="legGain">Creación de valor (VAN ≥ 0)</span></span>
+                <span class="legend-item"><span class="dot" style="background: var(--accent-cyan);"></span> <span data-i18n="legBase">VAN Caso Base</span></span>
+                <span class="legend-item"><span class="dot" style="background: var(--accent-amber);"></span> <span data-i18n="legPercentiles">P10 / P50 / P90</span></span>
+              </div>
+              <span style="font-size: 0.75rem; color: var(--text-muted);" data-i18n="hoverHint">Pasa el cursor sobre las barras para inspeccionar</span>
+            </div>
+          </div>
+
+          <!-- DETERMINISTIC VS STOCHASTIC CASH FLOW TABLE -->
+          <div class="cf-table-wrap" style="margin-top: 1.15rem;">
+            <table class="cf-table">
+              <thead>
+                <tr>
+                  <th data-i18n="tblMetric">Trayectoria de Flujos</th>
+                  <th data-i18n="tblY0">Año 0</th>
+                  <th data-i18n="tblY1">Año 1</th>
+                  <th data-i18n="tblY2">Año 2</th>
+                  <th data-i18n="tblY3">Año 3</th>
+                  <th data-i18n="tblY4">Año 4</th>
+                </tr>
+              </thead>
+              <tbody id="cfTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- DIDACTIC & SCIENTIFIC REFERENCES -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title" data-i18n="scienceTitle">3. Fundamento Cuantitativo y Fuentes Científicas</h2>
+          </div>
+          <div class="science-grid">
+            <article class="science-item">
+              <h3 data-i18n="sci1Title">Transformada de Box-Muller (1958)</h3>
+              <p data-i18n="sci1Desc">
+                Genera variables normales estándar Z ~ N(0,1) exactas a partir de dos variables uniformes independientes U₁, U₂ ∈ (0,1] mediante Z₀ = √(−2 ln U₁) cos(2π U₂), evitando aproximaciones polinómicas.
+              </p>
+              <a class="doi-badge" href="https://doi.org/10.1214/aoms/1177706645" target="_blank" rel="noopener noreferrer">DOI: 10.1214/aoms/1177706645</a>
+            </article>
+
+            <article class="science-item">
+              <h3 data-i18n="sci2Title">Análisis de Riesgo en Inversiones (Hertz, 1964)</h3>
+              <p data-i18n="sci2Desc">
+                Introduce la simulación de Monte Carlo en evaluación de proyectos de capital (VAN y TIR) para sustituir estimaciones puntuales deterministas por distribuciones completas de probabilidad.
+              </p>
+              <span class="doi-badge">Harvard Business Review, 42(1), 95–106</span>
+            </article>
+
+            <article class="science-item">
+              <h3 data-i18n="sci3Title">Opciones Reales y Stage-Gate (Dixit &amp; Pindyck, 1994)</h3>
+              <p data-i18n="sci3Desc">
+                La inversión escalonada (90k € + 160k €) incorpora una opción de abandono tras observar el flujo real del Año 1, truncando la cola izquierda de pérdidas catastróficas y elevando el VAN esperado.
+              </p>
+              <a class="doi-badge" href="https://doi.org/10.1515/9781400830176" target="_blank" rel="noopener noreferrer">DOI: 10.1515/9781400830176</a>
+            </article>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ========================================================================
+       FOOTER
+       ======================================================================== -->
+  <footer>
+    <div class="footer-inner">
+      <div>
+        <div class="motto">«Tecnósfera al servicio de la Biósfera.» — «La Paz Es El Camino.»</div>
+        <div style="margin-top: 0.25rem; font-size: 0.78rem;">
+          © 2026 Pedro Sordo Martínez (<a href="https://github.com/amurlaniakea/montecarlo-business-case" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); text-decoration: none;">amurlaniakea</a>) · AGPL-3.0-or-later
+        </div>
+      </div>
+      <a class="signature-link" href="https://dev.to/magopredator" target="_blank" rel="noopener noreferrer">
+        <span class="sig-mago">MagoPredator</span>
+        <span class="sig-spain">SPAIN</span>
+      </a>
+    </div>
+  </footer>
+
+  <!-- ========================================================================
+       QUANTITATIVE MONTE CARLO ENGINE & INTERACTIVE RENDERER (PURE ES6+)
+       ======================================================================== -->
+  <script>
+    (() => {
+      "use strict";
+
+      /* ----------------------------------------------------------------------
+         1. TRILINGUAL I18N DICTIONARY (ES / FR / EN)
+         ---------------------------------------------------------------------- */
+      const I18N = {
+        es: {
+          appTitle: "Laboratorio Financiero Monte Carlo (VAN / TIR)",
+          appSubtitle: "Simulación estocástica de proyectos a 4 años con Transformada de Box-Muller y Opciones Reales Stage-Gate",
+          themeBtn: "Tema",
+          controlsTitle: "1. Parámetros Estocásticos",
+          capexGroup: "CAPEX Inicial (Año 0)",
+          cf1Group: "Flujo Neto Año 1 (CF₁)",
+          growthGroup: "Crecimiento Anual 'g' (Años 2–4)",
+          waccGroup: "Tasa de Descuento / WACC",
+          meanLabel: "Media (μ)",
+          stdLabel: "Desvío estándar (σ)",
+          waccLabel: "Coste de Capital (WACC)",
+          stageGateTitle: "Activar Stage-Gate (90k + 160k €)",
+          stageGateDesc: "Opción real de abandono: compromete 90.000 € en Año 0. Si CF₁ < (μ₁ − σ₁), se detiene el proyecto tras Año 1 ahorrando el tramo restante de CAPEX.",
+          sgInactive: "Modo estándar: 100% del CAPEX comprometido en Año 0.",
+          sgActiveFmt: (rate, thr) => `Abandono activado en ${rate}% de escenarios (umbral CF₁ < ${thr})`,
+          rerollBtn: "Nueva Simulación (10.000)",
+          resetBtn: "Reset",
+          resultsTitle: "2. Resultados Financieros y Distribución de Riesgo",
+          kpiBase: "VAN Determinista (Base)",
+          kpiP10: "VAN P10 (Adverso)",
+          kpiP10Sub: "Percentil 10% (VaR 90%)",
+          kpiP50: "VAN P50 (Mediana)",
+          kpiP90: "VAN P90 (Favorable)",
+          kpiP90Sub: "Percentil 90%",
+          kpiRisk: "Riesgo P(VAN < 0)",
+          legLoss: "Destrucción de valor (VAN < 0)",
+          legGain: "Creación de valor (VAN ≥ 0)",
+          legBase: "VAN Caso Base",
+          legPercentiles: "P10 / P50 / P90",
+          hoverHint: "Pasa el cursor sobre las barras para inspeccionar",
+          tblMetric: "Trayectoria de Flujos",
+          tblY0: "Año 0",
+          tblY1: "Año 1",
+          tblY2: "Año 2",
+          tblY3: "Año 3",
+          tblY4: "Año 4",
+          rowDet: "Determinista (Medias)",
+          rowMean: "Media Estocástica (10k)",
+          scienceTitle: "3. Fundamento Cuantitativo y Fuentes Científicas",
+          sci1Title: "Transformada de Box-Muller (1958)",
+          sci1Desc: "Genera variables normales estándar Z ~ N(0,1) exactas a partir de dos variables uniformes independientes U₁, U₂ ∈ (0,1] mediante Z₀ = √(−2 ln U₁) cos(2π U₂), evitando aproximaciones polinómicas.",
+          sci2Title: "Análisis de Riesgo en Inversiones (Hertz, 1964)",
+          sci2Desc: "Introduce la simulación de Monte Carlo en evaluación de proyectos de capital (VAN y TIR) para sustituir estimaciones puntuales deterministas por distribuciones completas de probabilidad.",
+          sci3Title: "Opciones Reales y Stage-Gate (Dixit & Pindyck, 1994)",
+          sci3Desc: "La inversión escalonada (90k € + 160k €) incorpora una opción de abandono tras observar el flujo real del Año 1, truncando la cola izquierda de pérdidas catastróficas y elevando el VAN esperado.",
+          scenariosFmt: (n) => `${n.toLocaleString("es-ES")} / 10.000 escenarios`,
+          baseIrrFmt: (v) => `TIR Base: ${v}`,
+          p50IrrFmt: (v) => `TIR P50: ${v}`,
+          chartAxisX: "Valor Actual Neto — VAN (€)",
+          chartAxisY: "Frecuencia (Escenarios)",
+          tooltipCount: "Escenarios"
+        },
+        fr: {
+          appTitle: "Laboratoire Financier Monte Carlo (VAN / TRI)",
+          appSubtitle: "Simulation stochastique sur 4 ans avec Transformation de Box-Muller et Options Réelles Stage-Gate",
+          themeBtn: "Thème",
+          controlsTitle: "1. Paramètres Stochastiques",
+          capexGroup: "CAPEX Initial (Année 0)",
+          cf1Group: "Flux Net Année 1 (CF₁)",
+          growthGroup: "Croissance Annuelle 'g' (Années 2–4)",
+          waccGroup: "Taux d'Actualisation / WACC",
+          meanLabel: "Moyenne (μ)",
+          stdLabel: "Écart-type (σ)",
+          waccLabel: "Coût du Capital (WACC)",
+          stageGateTitle: "Activer Stage-Gate (90k + 160k €)",
+          stageGateDesc: "Option réelle d'abandon : engage 90 000 € à l'Année 0. Si CF₁ < (μ₁ − σ₁), le projet s'arrête après l'Année 1 en économisant la tranche restante du CAPEX.",
+          sgInactive: "Mode standard : 100 % du CAPEX engagé à l'Année 0.",
+          sgActiveFmt: (rate, thr) => `Abandon déclenché dans ${rate} % des scénarios (seuil CF₁ < ${thr})`,
+          rerollBtn: "Nouvelle Simulation (10 000)",
+          resetBtn: "Réinitialiser",
+          resultsTitle: "2. Résultats Financiers et Distribution du Risque",
+          kpiBase: "VAN Déterministe (Base)",
+          kpiP10: "VAN P10 (Défavorable)",
+          kpiP10Sub: "Percentile 10 % (VaR 90 %)",
+          kpiP50: "VAN P50 (Médiane)",
+          kpiP90: "VAN P90 (Favorable)",
+          kpiP90Sub: "Percentile 90 %",
+          kpiRisk: "Risque P(VAN < 0)",
+          legLoss: "Destruction de valeur (VAN < 0)",
+          legGain: "Création de valeur (VAN ≥ 0)",
+          legBase: "VAN Cas de Base",
+          legPercentiles: "P10 / P50 / P90",
+          hoverHint: "Survolez les barres pour inspecter chaque classe",
+          tblMetric: "Trajectoire des Flux",
+          tblY0: "Année 0",
+          tblY1: "Année 1",
+          tblY2: "Année 2",
+          tblY3: "Année 3",
+          tblY4: "Année 4",
+          rowDet: "Déterministe (Moyennes)",
+          rowMean: "Moyenne Stochastique (10k)",
+          scienceTitle: "3. Fondements Quantitatifs et Sources Scientifiques",
+          sci1Title: "Transformation de Box-Muller (1958)",
+          sci1Desc: "Génère des variables normales centrées réduites Z ~ N(0,1) exactes à partir de deux variables uniformes U₁, U₂ ∈ (0,1] via Z₀ = √(−2 ln U₁) cos(2π U₂).",
+          sci2Title: "Analyse du Risque d'Investissement (Hertz, 1964)",
+          sci2Desc: "Introduit la simulation de Monte Carlo dans l'évaluation des projets (VAN et TRI) afin de remplacer les estimations ponctuelles par des distributions complètes de probabilité.",
+          sci3Title: "Options Réelles et Stage-Gate (Dixit & Pindyck, 1994)",
+          sci3Desc: "L'investissement par tranches (90k € + 160k €) intègre une option d'abandon après l'Année 1, tronquant la queue gauche des pertes extrêmes.",
+          scenariosFmt: (n) => `${n.toLocaleString("fr-FR")} / 10 000 scénarios`,
+          baseIrrFmt: (v) => `TRI Base : ${v}`,
+          p50IrrFmt: (v) => `TRI P50 : ${v}`,
+          chartAxisX: "Valeur Actuelle Nette — VAN (€)",
+          chartAxisY: "Fréquence (Scénarios)",
+          tooltipCount: "Scénarios"
+        },
+        en: {
+          appTitle: "Monte Carlo Business Case Lab (NPV / IRR)",
+          appSubtitle: "4-year stochastic DCF simulation with Box-Muller Transform and Stage-Gate Real Options",
+          themeBtn: "Theme",
+          controlsTitle: "1. Stochastic Parameters",
+          capexGroup: "Initial CAPEX (Year 0)",
+          cf1Group: "Year 1 Net Cash Flow (CF₁)",
+          growthGroup: "Annual Growth 'g' (Years 2–4)",
+          waccGroup: "Discount Rate / WACC",
+          meanLabel: "Mean (μ)",
+          stdLabel: "Std. Deviation (σ)",
+          waccLabel: "Cost of Capital (WACC)",
+          stageGateTitle: "Enable Stage-Gate (90k + 160k €)",
+          stageGateDesc: "Abandonment real option: commits €90,000 at Year 0. If CF₁ < (μ₁ − σ₁), the project halts after Year 1, saving the remaining CAPEX tranche.",
+          sgInactive: "Standard mode: 100% of CAPEX committed upfront at Year 0.",
+          sgActiveFmt: (rate, thr) => `Abandonment triggered in ${rate}% of scenarios (CF₁ < ${thr})`,
+          rerollBtn: "Re-run Simulation (10,000)",
+          resetBtn: "Reset",
+          resultsTitle: "2. Financial Metrics & Risk Distribution",
+          kpiBase: "Deterministic NPV (Base)",
+          kpiP10: "NPV P10 (Downside)",
+          kpiP10Sub: "10th Percentile (VaR 90%)",
+          kpiP50: "NPV P50 (Median)",
+          kpiP90: "NPV P90 (Upside)",
+          kpiP90Sub: "90th Percentile",
+          kpiRisk: "Downside Risk P(NPV < 0)",
+          legLoss: "Value destruction (NPV < 0)",
+          legGain: "Value creation (NPV ≥ 0)",
+          legBase: "Base Case NPV",
+          legPercentiles: "P10 / P50 / P90",
+          hoverHint: "Hover over histogram bars to inspect bins",
+          tblMetric: "Cash Flow Trajectory",
+          tblY0: "Year 0",
+          tblY1: "Year 1",
+          tblY2: "Year 2",
+          tblY3: "Year 3",
+          tblY4: "Year 4",
+          rowDet: "Deterministic (Means)",
+          rowMean: "Stochastic Mean (10k)",
+          scienceTitle: "3. Quantitative Foundations & Scientific Sources",
+          sci1Title: "Box-Muller Transform (1958)",
+          sci1Desc: "Generates exact standard normal variates Z ~ N(0,1) from independent uniform draws U₁, U₂ ∈ (0,1] via Z₀ = √(−2 ln U₁) cos(2π U₂), avoiding rational approximations.",
+          sci2Title: "Risk Analysis in Capital Investment (Hertz, 1964)",
+          sci2Desc: "Pioneered Monte Carlo simulation in capital budgeting (NPV & IRR) to replace single-point deterministic forecasts with full probability distributions.",
+          sci3Title: "Real Options & Stage-Gate (Dixit & Pindyck, 1994)",
+          sci3Desc: "Staged capital commitment (€90k + €160k) embeds an abandonment option after observing Year 1 cash flow, truncating severe left-tail losses.",
+          scenariosFmt: (n) => `${n.toLocaleString("en-US")} / 10,000 scenarios`,
+          baseIrrFmt: (v) => `Base IRR: ${v}`,
+          p50IrrFmt: (v) => `Median IRR: ${v}`,
+          chartAxisX: "Net Present Value — NPV (€)",
+          chartAxisY: "Frequency (Scenarios)",
+          tooltipCount: "Scenarios"
+        }
+      };
+
+      /* ----------------------------------------------------------------------
+         2. APPLICATION STATE & PRE-ALLOCATED TYPED ARRAYS (10,000 SCENARIOS)
+         ---------------------------------------------------------------------- */
+      const N_SCENARIOS = 10000;
+      const TRANCHE_1 = 90000;
+
+      // Pre-allocated standard normal draws so moving sliders smoothly transforms
+      // the distribution (Common Random Numbers variance reduction) unless re-rolled!
+      const zCapex = new Float64Array(N_SCENARIOS);
+      const zCf1 = new Float64Array(N_SCENARIOS);
+      const zGrowth = new Float64Array(N_SCENARIOS);
+      const npvResults = new Float64Array(N_SCENARIOS);
+      const npvSorted = new Float64Array(N_SCENARIOS);
+      const irrResults = new Float64Array(N_SCENARIOS);
+
+      const state = {
+        lang: "es",
+        capexMean: 250000,
+        capexStd: 42000,
+        cf1Mean: 85000,
+        cf1Std: 26000,
+        gMean: 0.12,
+        gStd: 0.08,
+        wacc: 0.10,
+        stageGate: false,
+        lastMetrics: null,
+        bins: [],
+        hoverBinIndex: -1
+      };
+
+      /* ----------------------------------------------------------------------
+         3. MATHEMATICAL ENGINE: BOX-MULLER, DCF NPV & NEWTON-RAPHSON IRR
+         ---------------------------------------------------------------------- */
+      function generateBoxMullerNormals() {
+        for (let i = 0; i < N_SCENARIOS; i += 2) {
+          // Draw 3 pairs of uniforms for CAPEX, CF1, and Growth
+          let u1 = 0, u2 = 0;
+          while (u1 <= 1e-12) u1 = Math.random();
+          u2 = Math.random();
+          const r1 = Math.sqrt(-2.0 * Math.log(u1));
+          const th1 = 2.0 * Math.PI * u2;
+          zCapex[i] = r1 * Math.cos(th1);
+          if (i + 1 < N_SCENARIOS) zCapex[i + 1] = r1 * Math.sin(th1);
+
+          let u3 = 0, u4 = 0;
+          while (u3 <= 1e-12) u3 = Math.random();
+          u4 = Math.random();
+          const r2 = Math.sqrt(-2.0 * Math.log(u3));
+          const th2 = 2.0 * Math.PI * u4;
+          zCf1[i] = r2 * Math.cos(th2);
+          if (i + 1 < N_SCENARIOS) zCf1[i + 1] = r2 * Math.sin(th2);
+
+          let u5 = 0, u6 = 0;
+          while (u5 <= 1e-12) u5 = Math.random();
+          u6 = Math.random();
+          const r3 = Math.sqrt(-2.0 * Math.log(u5));
+          const th3 = 2.0 * Math.PI * u6;
+          zGrowth[i] = r3 * Math.cos(th3);
+          if (i + 1 < N_SCENARIOS) zGrowth[i + 1] = r3 * Math.sin(th3);
+        }
+      }
+
+      function clamp(val, min, max) {
+        return val < min ? min : (val > max ? max : val);
+      }
+
+      // Fast IRR solver (Newton-Raphson with Bisection bracket fallback)
+      function solveIRR(cf0, cf1, cf2, cf3, cf4) {
+        const totalUndiscounted = cf0 + cf1 + cf2 + cf3 + cf4;
+        if (cf0 >= 0) return NaN;
+        if (cf1 <= 0 && cf2 <= 0 && cf3 <= 0 && cf4 <= 0) return -1.0;
+
+        let r = totalUndiscounted > 0 ? 0.15 : -0.15;
+        for (let iter = 0; iter < 24; iter++) {
+          const d1 = 1 + r;
+          if (d1 <= 0.005) break;
+          const d2 = d1 * d1;
+          const d3 = d2 * d1;
+          const d4 = d3 * d1;
+
+          const f = cf0 + cf1 / d1 + cf2 / d2 + cf3 / d3 + cf4 / d4;
+          if (Math.abs(f) < 1e-4) return r;
+
+          const df = -cf1 / d2 - (2 * cf2) / d3 - (3 * cf3) / d4 - (4 * cf4) / (d4 * d1);
+          if (Math.abs(df) < 1e-9) break;
+          const nextR = r - f / df;
+          if (nextR <= -0.99 || nextR > 10.0 || Number.isNaN(nextR)) break;
+          r = nextR;
+        }
+
+        // Bisection fallback on [-0.98, 5.0]
+        let lo = -0.98;
+        let hi = 5.0;
+        const evalNpv = (rate) => {
+          const d1 = 1 + rate;
+          return cf0 + cf1 / d1 + cf2 / (d1 * d1) + cf3 / (d1 * d1 * d1) + cf4 / (d1 * d1 * d1 * d1);
+        };
+        let fLo = evalNpv(lo);
+        let fHi = evalNpv(hi);
+        if (fLo * fHi > 0) return NaN;
+
+        for (let i = 0; i < 32; i++) {
+          const mid = 0.5 * (lo + hi);
+          const fMid = evalNpv(mid);
+          if (Math.abs(fMid) < 1e-3) return mid;
+          if (fLo * fMid <= 0) {
+            hi = mid;
+            fHi = fMid;
+          } else {
+            lo = mid;
+            fLo = fMid;
+          }
+        }
+        return 0.5 * (lo + hi);
+      }
+
+      function runSimulation() {
+        const t0 = performance.now();
+
+        const {
+          capexMean,
+          capexStd,
+          cf1Mean,
+          cf1Std,
+          gMean,
+          gStd,
+          wacc,
+          stageGate
+        } = state;
+
+        const inv1 = 1 / (1 + wacc);
+        const inv2 = inv1 * inv1;
+        const inv3 = inv2 * inv1;
+        const inv4 = inv3 * inv1;
+
+        // Stage-Gate threshold: mean minus 1 standard deviation
+        const sgThreshold = cf1Mean - cf1Std;
+
+        let lossCount = 0;
+        let abandonCount = 0;
+        let sumCf0 = 0, sumCf1 = 0, sumCf2 = 0, sumCf3 = 0, sumCf4 = 0;
+
+        for (let s = 0; s < N_SCENARIOS; s++) {
+          // 1. Sample & clip parameters
+          const minCapex = stageGate ? TRANCHE_1 : 10000;
+          const capex_s = clamp(capexMean + capexStd * zCapex[s], minCapex, 5000000);
+          const cf1_s = clamp(cf1Mean + cf1Std * zCf1[s], -150000, 3000000);
+          const g_s = clamp(gMean + gStd * zGrowth[s], -0.65, 1.50);
+
+          let cf0, cf1, cf2, cf3, cf4;
+
+          if (!stageGate) {
+            cf0 = -capex_s;
+            cf1 = cf1_s;
+            cf2 = cf1 * (1 + g_s);
+            cf3 = cf2 * (1 + g_s);
+            cf4 = cf3 * (1 + g_s);
+          } else {
+            // Stage-Gate Real Option (90k initial commitment + remaining tranche at Year 1 if viable)
+            const tranche1 = Math.min(TRANCHE_1, capex_s);
+            const tranche2 = Math.max(0, capex_s - tranche1);
+            cf0 = -tranche1;
+
+            if (cf1_s < sgThreshold) {
+              // Abandon project after Year 1: save tranche2, future cash flows = 0
+              abandonCount++;
+              cf1 = cf1_s;
+              cf2 = 0;
+              cf3 = 0;
+              cf4 = 0;
+            } else {
+              // Continue project: deploy second CAPEX tranche alongside Year 1 operating CF
+              cf1 = cf1_s - tranche2;
+              cf2 = cf1_s * (1 + g_s);
+              cf3 = cf2 * (1 + g_s);
+              cf4 = cf3 * (1 + g_s);
+            }
+          }
+
+          const npv_s = cf0 + cf1 * inv1 + cf2 * inv2 + cf3 * inv3 + cf4 * inv4;
+          npvResults[s] = npv_s;
+          npvSorted[s] = npv_s;
+          if (npv_s < 0) lossCount++;
+
+          sumCf0 += cf0;
+          sumCf1 += cf1;
+          sumCf2 += cf2;
+          sumCf3 += cf3;
+          sumCf4 += cf4;
+        }
+
+        // Sort copy of NPVs for exact percentiles
+        npvSorted.sort();
+        const p10 = npvSorted[Math.floor(N_SCENARIOS * 0.10)];
+        const p50 = npvSorted[Math.floor(N_SCENARIOS * 0.50)];
+        const p90 = npvSorted[Math.floor(N_SCENARIOS * 0.90)];
+        const minNpv = npvSorted[0];
+        const maxNpv = npvSorted[N_SCENARIOS - 1];
+
+        // Deterministic Base Case (evaluated at exact means)
+        let detCf0, detCf1, detCf2, detCf3, detCf4;
+        if (!stageGate) {
+          detCf0 = -capexMean;
+          detCf1 = cf1Mean;
+          detCf2 = detCf1 * (1 + gMean);
+          detCf3 = detCf2 * (1 + gMean);
+          detCf4 = detCf3 * (1 + gMean);
+        } else {
+          const t1 = Math.min(TRANCHE_1, capexMean);
+          const t2 = Math.max(0, capexMean - t1);
+          detCf0 = -t1;
+          if (cf1Mean < sgThreshold) {
+            detCf1 = cf1Mean;
+            detCf2 = 0;
+            detCf3 = 0;
+            detCf4 = 0;
+          } else {
+            detCf1 = cf1Mean - t2;
+            detCf2 = cf1Mean * (1 + gMean);
+            detCf3 = detCf2 * (1 + gMean);
+            detCf4 = detCf3 * (1 + gMean);
+          }
+        }
+        const baseNpv = detCf0 + detCf1 * inv1 + detCf2 * inv2 + detCf3 * inv3 + detCf4 * inv4;
+        const baseIrr = solveIRR(detCf0, detCf1, detCf2, detCf3, detCf4);
+
+        // Compute IRR on a representative 1,000-scenario subsample for instant P50 IRR (<1ms)
+        const subIrrs = [];
+        for (let s = 0; s < N_SCENARIOS; s += 10) {
+          const minCapex = stageGate ? TRANCHE_1 : 10000;
+          const capex_s = clamp(capexMean + capexStd * zCapex[s], minCapex, 5000000);
+          const cf1_s = clamp(cf1Mean + cf1Std * zCf1[s], -150000, 3000000);
+          const g_s = clamp(gMean + gStd * zGrowth[s], -0.65, 1.50);
+          let c0, c1, c2, c3, c4;
+          if (!stageGate) {
+            c0 = -capex_s; c1 = cf1_s; c2 = c1 * (1 + g_s); c3 = c2 * (1 + g_s); c4 = c3 * (1 + g_s);
+          } else {
+            const t1 = Math.min(TRANCHE_1, capex_s);
+            const t2 = Math.max(0, capex_s - t1);
+            c0 = -t1;
+            if (cf1_s < sgThreshold) {
+              c1 = cf1_s; c2 = 0; c3 = 0; c4 = 0;
+            } else {
+              c1 = cf1_s - t2; c2 = cf1_s * (1 + g_s); c3 = c2 * (1 + g_s); c4 = c3 * (1 + g_s);
+            }
+          }
+          const irr = solveIRR(c0, c1, c2, c3, c4);
+          if (!Number.isNaN(irr)) subIrrs.push(irr);
+        }
+        subIrrs.sort((a, b) => a - b);
+        const medianIrr = subIrrs.length > 0 ? subIrrs[Math.floor(subIrrs.length * 0.5)] : NaN;
+
+        // Build histogram bins (60 bins spanning P0.2 to P99.8 for crisp visual resolution)
+        const lowBound = Math.min(npvSorted[Math.floor(N_SCENARIOS * 0.002)], baseNpv, -10000);
+        const highBound = Math.max(npvSorted[Math.floor(N_SCENARIOS * 0.998)], baseNpv, 10000);
+        const numBins = 60;
+        const binWidth = (highBound - lowBound) / numBins || 1;
+        const bins = new Array(numBins);
+        for (let b = 0; b < numBins; b++) {
+          bins[b] = {
+            x0: lowBound + b * binWidth,
+            x1: lowBound + (b + 1) * binWidth,
+            count: 0
+          };
+        }
+        for (let s = 0; s < N_SCENARIOS; s++) {
+          const val = npvResults[s];
+          let idx = Math.floor((val - lowBound) / binWidth);
+          if (idx < 0) idx = 0;
+          if (idx >= numBins) idx = numBins - 1;
+          bins[idx].count++;
+        }
+
+        const elapsedMs = performance.now() - t0;
+
+        state.bins = bins;
+        state.lastMetrics = {
+          baseNpv,
+          baseIrr,
+          medianIrr,
+          p10,
+          p50,
+          p90,
+          minNpv,
+          maxNpv,
+          lowBound,
+          highBound,
+          lossCount,
+          lossProb: (lossCount / N_SCENARIOS) * 100,
+          abandonRate: ((abandonCount / N_SCENARIOS) * 100).toFixed(1),
+          sgThreshold,
+          elapsedMs,
+          detFlows: [detCf0, detCf1, detCf2, detCf3, detCf4],
+          meanFlows: [
+            sumCf0 / N_SCENARIOS,
+            sumCf1 / N_SCENARIOS,
+            sumCf2 / N_SCENARIOS,
+            sumCf3 / N_SCENARIOS,
+            sumCf4 / N_SCENARIOS
+          ]
+        };
+
+        updateUI();
+        drawHistogram();
+      }
+
+      /* ----------------------------------------------------------------------
+         4. FORMATTING & DOM UPDATES
+         ---------------------------------------------------------------------- */
+      function formatCurrency(val) {
+        const locale = state.lang === "en" ? "en-US" : (state.lang === "fr" ? "fr-FR" : "es-ES");
+        return new Intl.NumberFormat(locale, {
+          style: "currency",
+          currency: "EUR",
+          maximumFractionDigits: 0
+        }).format(Math.round(val));
+      }
+
+      function formatPct(val) {
+        if (Number.isNaN(val) || !Number.isFinite(val)) return "N/A";
+        return `${(val * 100).toFixed(1)}%`;
+      }
+
+      function updateUI() {
+        const m = state.lastMetrics;
+        if (!m) return;
+        const dict = I18N[state.lang];
+
+        document.getElementById("execTimeBadge").textContent = `${m.elapsedMs.toFixed(1)} ms`;
+
+        const baseEl = document.getElementById("kpiBaseNpv");
+        baseEl.textContent = formatCurrency(m.baseNpv);
+        baseEl.className = `kpi-value ${m.baseNpv >= 0 ? "text-cyan" : "text-red"}`;
+        document.getElementById("kpiBaseIrr").textContent = dict.baseIrrFmt(formatPct(m.baseIrr));
+
+        const p10El = document.getElementById("kpiP10");
+        p10El.textContent = formatCurrency(m.p10);
+        p10El.className = `kpi-value ${m.p10 >= 0 ? "text-green" : "text-red"}`;
+
+        const p50El = document.getElementById("kpiP50");
+        p50El.textContent = formatCurrency(m.p50);
+        p50El.className = `kpi-value ${m.p50 >= 0 ? "text-green" : "text-red"}`;
+        document.getElementById("kpiP50Irr").textContent = dict.p50IrrFmt(formatPct(m.medianIrr));
+
+        const p90El = document.getElementById("kpiP90");
+        p90El.textContent = formatCurrency(m.p90);
+        p90El.className = `kpi-value ${m.p90 >= 0 ? "text-green" : "text-red"}`;
+
+        const riskEl = document.getElementById("kpiLossProb");
+        riskEl.textContent = `${m.lossProb.toFixed(2)}%`;
+        riskEl.className = `kpi-value ${m.lossProb > 35 ? "text-red" : (m.lossProb > 15 ? "text-amber" : "text-green")}`;
+        document.getElementById("kpiLossCount").textContent = dict.scenariosFmt(m.lossCount);
+
+        document.getElementById("irrSummaryBadge").textContent =
+          `${dict.baseIrrFmt(formatPct(m.baseIrr))}  |  ${dict.p50IrrFmt(formatPct(m.medianIrr))}`;
+
+        const sgStat = document.getElementById("stageGateStat");
+        sgStat.textContent = state.stageGate
+          ? dict.sgActiveFmt(m.abandonRate, formatCurrency(m.sgThreshold))
+          : dict.sgInactive;
+
+        // Cash flow trajectory table
+        const tbody = document.getElementById("cfTableBody");
+        const renderRow = (label, arr) => {
+          const cells = arr.map((v) => {
+            const cls = v < 0 ? "text-red" : "text-green";
+            return `<td class="${cls}">${formatCurrency(v)}</td>`;
+          }).join("");
+          return `<tr><td>${label}</td>${cells}</tr>`;
+        };
+        tbody.innerHTML = renderRow(dict.rowDet, m.detFlows) + renderRow(dict.rowMean, m.meanFlows);
+      }
+
+      /* ----------------------------------------------------------------------
+         5. HIGH-DPI HTML5 CANVAS 2D HISTOGRAM RENDERER
+         ---------------------------------------------------------------------- */
+      const canvas = document.getElementById("histogramCanvas");
+      const ctx = canvas.getContext("2d");
+
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(240, Math.floor(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawHistogram();
+      }
+
+      function drawHistogram() {
+        const m = state.lastMetrics;
+        const bins = state.bins;
+        if (!m || !bins.length) return;
+
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const W = rect.width;
+        const H = rect.height;
+
+        const isLight = document.documentElement.getAttribute("data-theme") === "light";
+        const colBg = isLight ? "#f8fafc" : "#0c0e14";
+        const colGrid = isLight ? "rgba(15,23,42,0.08)" : "rgba(255,255,255,0.07)";
+        const colText = isLight ? "#475569" : "#94a3b8";
+        const colTextStrong = isLight ? "#0f172a" : "#f1f5f9";
+        const colRed = isLight ? "#e11d48" : "#ff3b5c";
+        const colGreen = isLight ? "#059669" : "#00e676";
+        const colCyan = isLight ? "#0284c7" : "#00e5ff";
+        const colAmber = isLight ? "#d97706" : "#ffab00";
+
+        ctx.fillStyle = colBg;
+        ctx.fillRect(0, 0, W, H);
+
+        const pad = { top: 36, right: 24, bottom: 48, left: 56 };
+        const plotW = W - pad.left - pad.right;
+        const plotH = H - pad.top - pad.bottom;
+
+        let maxCount = 1;
+        for (let i = 0; i < bins.length; i++) {
+          if (bins[i].count > maxCount) maxCount = bins[i].count;
+        }
+
+        const xToPx = (val) => pad.left + ((val - m.lowBound) / (m.highBound - m.lowBound)) * plotW;
+        const yToPx = (cnt) => pad.top + plotH - (cnt / (maxCount * 1.12)) * plotH;
+
+        // Horizontal grid lines
+        ctx.strokeStyle = colGrid;
+        ctx.lineWidth = 1;
+        ctx.font = "11px ui-monospace, monospace";
+        ctx.fillStyle = colText;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+
+        const ySteps = 4;
+        for (let i = 0; i <= ySteps; i++) {
+          const val = Math.round((maxCount * 1.12 * i) / ySteps);
+          const y = yToPx(val);
+          ctx.beginPath();
+          ctx.moveTo(pad.left, y);
+          ctx.lineTo(pad.left + plotW, y);
+          ctx.stroke();
+          ctx.fillText(val.toString(), pad.left - 8, y);
+        }
+
+        // Draw histogram bars (Red for NPV < 0, Green for NPV >= 0)
+        const barW = Math.max(2, plotW / bins.length - 1.2);
+        for (let i = 0; i < bins.length; i++) {
+          const b = bins[i];
+          const mid = 0.5 * (b.x0 + b.x1);
+          const x = xToPx(b.x0);
+          const y = yToPx(b.count);
+          const h = pad.top + plotH - y;
+
+          const isNegative = mid < 0;
+          const isHovered = i === state.hoverBinIndex;
+
+          ctx.fillStyle = isNegative ? colRed : colGreen;
+          ctx.globalAlpha = isHovered ? 1.0 : 0.84;
+          ctx.fillRect(x, y, barW, Math.max(0, h));
+
+          if (isHovered) {
+            ctx.strokeStyle = colTextStrong;
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x, y, barW, Math.max(0, h));
+          }
+        }
+        ctx.globalAlpha = 1.0;
+
+        // Helper to draw vertical reference lines
+        const drawMarker = (val, label, color, yOffsetRow = 0, dashed = true) => {
+          if (val < m.lowBound || val > m.highBound) return;
+          const x = xToPx(val);
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.75;
+          if (dashed) ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(x, pad.top);
+          ctx.lineTo(x, pad.top + plotH);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.font = "bold 10.5px ui-monospace, monospace";
+          const textW = ctx.measureText(label).width + 8;
+          const pillX = clamp(x - textW / 2, pad.left, pad.left + plotW - textW);
+          const pillY = 8 + yOffsetRow * 15;
+
+          ctx.fillStyle = isLight ? "rgba(255,255,255,0.9)" : "rgba(17,19,28,0.9)";
+          ctx.fillRect(pillX, pillY, textW, 14);
+          ctx.fillStyle = color;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(label, pillX + textW / 2, pillY + 7);
+          ctx.restore();
+        };
+
+        // Zero threshold line + Percentiles + Base Case
+        drawMarker(0, "VAN = 0 €", colTextStrong, 0, false);
+        drawMarker(m.p10, "P10", colAmber, 1, true);
+        drawMarker(m.p50, "P50", colAmber, 0, true);
+        drawMarker(m.p90, "P90", colAmber, 1, true);
+        drawMarker(m.baseNpv, "BASE", colCyan, 0, true);
+
+        // X-Axis ticks
+        ctx.fillStyle = colText;
+        ctx.font = "11px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        const xTicks = 5;
+        for (let i = 0; i <= xTicks; i++) {
+          const val = m.lowBound + ((m.highBound - m.lowBound) * i) / xTicks;
+          const x = xToPx(val);
+          const shortK = `${Math.round(val / 1000)}k €`;
+          ctx.fillText(shortK, x, pad.top + plotH + 8);
+        }
+
+        // X-Axis title
+        ctx.fillStyle = colTextStrong;
+        ctx.font = "600 11.5px system-ui, sans-serif";
+        ctx.fillText(I18N[state.lang].chartAxisX, pad.left + plotW / 2, H - 18);
+
+        // Hover Tooltip Box
+        if (state.hoverBinIndex >= 0 && state.hoverBinIndex < bins.length) {
+          const b = bins[state.hoverBinIndex];
+          const pct = ((b.count / N_SCENARIOS) * 100).toFixed(2);
+          const line1 = `${formatCurrency(b.x0)} → ${formatCurrency(b.x1)}`;
+          const line2 = `${I18N[state.lang].tooltipCount}: ${b.count} (${pct}%)`;
+
+          ctx.font = "11.5px ui-monospace, monospace";
+          const boxW = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width) + 20;
+          const boxH = 44;
+          const rawX = xToPx(0.5 * (b.x0 + b.x1)) + 12;
+          const boxX = rawX + boxW > W - 12 ? rawX - boxW - 24 : rawX;
+          const boxY = pad.top + 28;
+
+          ctx.fillStyle = isLight ? "rgba(255,255,255,0.96)" : "rgba(23,26,38,0.96)";
+          ctx.strokeStyle = colCyan;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(boxX, boxY, boxW, boxH, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = colTextStrong;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillText(line1, boxX + 10, boxY + 8);
+          ctx.fillStyle = colCyan;
+          ctx.fillText(line2, boxX + 10, boxY + 24);
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         6. EVENT BINDINGS (SLIDERS, INPUTS, I18N, THEME, CANVAS HOVER)
+         ---------------------------------------------------------------------- */
+      function bindParamPair(rangeId, numId, stateKey, scale = 1) {
+        const rangeEl = document.getElementById(rangeId);
+        const numEl = document.getElementById(numId);
+
+        rangeEl.addEventListener("input", () => {
+          const raw = parseFloat(rangeEl.value);
+          numEl.value = raw;
+          state[stateKey] = raw * scale;
+          runSimulation();
+        });
+
+        numEl.addEventListener("input", () => {
+          const raw = parseFloat(numEl.value);
+          if (Number.isNaN(raw)) return;
+          rangeEl.value = raw;
+          state[stateKey] = raw * scale;
+          runSimulation();
+        });
+      }
+
+      bindParamPair("capexMeanRange", "capexMeanNum", "capexMean", 1);
+      bindParamPair("capexStdRange", "capexStdNum", "capexStd", 1);
+      bindParamPair("cf1MeanRange", "cf1MeanNum", "cf1Mean", 1);
+      bindParamPair("cf1StdRange", "cf1StdNum", "cf1Std", 1);
+      bindParamPair("gMeanRange", "gMeanNum", "gMean", 0.01);
+      bindParamPair("gStdRange", "gStdNum", "gStd", 0.01);
+      bindParamPair("waccRange", "waccNum", "wacc", 0.01);
+
+      document.getElementById("stageGateToggle").addEventListener("change", (e) => {
+        state.stageGate = e.target.checked;
+        runSimulation();
+      });
+
+      document.getElementById("rerollBtn").addEventListener("click", () => {
+        generateBoxMullerNormals();
+        runSimulation();
+      });
+
+      document.getElementById("resetBtn").addEventListener("click", () => {
+        const defaults = {
+          capexMean: [250000, 250000],
+          capexStd: [42000, 42000],
+          cf1Mean: [85000, 85000],
+          cf1Std: [26000, 26000],
+          gMean: [12.0, 0.12],
+          gStd: [8.0, 0.08],
+          wacc: [10.0, 0.10]
+        };
+        document.getElementById("capexMeanRange").value = document.getElementById("capexMeanNum").value = defaults.capexMean[0];
+        document.getElementById("capexStdRange").value = document.getElementById("capexStdNum").value = defaults.capexStd[0];
+        document.getElementById("cf1MeanRange").value = document.getElementById("cf1MeanNum").value = defaults.cf1Mean[0];
+        document.getElementById("cf1StdRange").value = document.getElementById("cf1StdNum").value = defaults.cf1Std[0];
+        document.getElementById("gMeanRange").value = document.getElementById("gMeanNum").value = defaults.gMean[0];
+        document.getElementById("gStdRange").value = document.getElementById("gStdNum").value = defaults.gStd[0];
+        document.getElementById("waccRange").value = document.getElementById("waccNum").value = defaults.wacc[0];
+
+        state.capexMean = defaults.capexMean[1];
+        state.capexStd = defaults.capexStd[1];
+        state.cf1Mean = defaults.cf1Mean[1];
+        state.cf1Std = defaults.cf1Std[1];
+        state.gMean = defaults.gMean[1];
+        state.gStd = defaults.gStd[1];
+        state.wacc = defaults.wacc[1];
+        state.stageGate = false;
+        document.getElementById("stageGateToggle").checked = false;
+
+        generateBoxMullerNormals();
+        runSimulation();
+      });
+
+      // Language Switcher
+      function applyLanguage(lang) {
+        if (!I18N[lang]) return;
+        state.lang = lang;
+        document.documentElement.lang = lang;
+        const dict = I18N[lang];
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.getAttribute("data-i18n");
+          if (typeof dict[key] === "string") el.textContent = dict[key];
+        });
+        document.querySelectorAll(".lang-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-lang") === lang);
+        });
+        updateUI();
+        drawHistogram();
+      }
+
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.addEventListener("click", () => applyLanguage(btn.getAttribute("data-lang")));
+      });
+
+      // Theme Switcher
+      document.getElementById("themeToggle").addEventListener("click", () => {
+        const html = document.documentElement;
+        const isDark = html.getAttribute("data-theme") !== "light";
+        html.setAttribute("data-theme", isDark ? "light" : "dark");
+        document.getElementById("themeIcon").textContent = isDark ? "🌙" : "☀️";
+        drawHistogram();
+      });
+
+      // Canvas Hover Interaction
+      canvas.addEventListener("mousemove", (e) => {
+        if (!state.bins.length) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const padLeft = 56;
+        const plotW = rect.width - padLeft - 24;
+        if (x < padLeft || x > padLeft + plotW) {
+          if (state.hoverBinIndex !== -1) {
+            state.hoverBinIndex = -1;
+            drawHistogram();
+          }
+          return;
+        }
+        const idx = Math.floor(((x - padLeft) / plotW) * state.bins.length);
+        if (idx !== state.hoverBinIndex) {
+          state.hoverBinIndex = idx;
+          drawHistogram();
+        }
+      });
+
+      canvas.addEventListener("mouseleave", () => {
+        if (state.hoverBinIndex !== -1) {
+          state.hoverBinIndex = -1;
+          drawHistogram();
+        }
+      });
+
+      window.addEventListener("resize", resizeCanvas);
+
+      // Boot sequence
+      generateBoxMullerNormals();
+      resizeCanvas();
+      runSimulation();
+    })();
+  </script>
+</body>
 </html>

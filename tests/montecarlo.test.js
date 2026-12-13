@@ -52,3 +52,13 @@ test("IRR handles negative intermediate cash flows and converges NPV to zero", (
   const irrDistress = computeIRR(distressFlows);
   assert.ok(irrDistress < 0 && Math.abs(npvAt(distressFlows, irrDistress)) < 1e-4);
 });
+
+test("README contains Box-Muller, NPV/IRR, and Stage-Gate formulas in ES, FR, and EN", () => {
+  const readme = fs.readFileSync("README.md", "utf8");
+  for (const token of ["Box-Muller", "VAN", "TIR", "NPV", "IRR", "Stage-Gate", "90k + 160k"]) {
+    assert.ok(readme.includes(token), `Missing formula token in README.md: ${token}`);
+  }
+  assert.match(readme, /Español/);
+  assert.match(readme, /Français/);
+  assert.match(readme, /English/);
+});

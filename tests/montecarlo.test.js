@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { boxMullerPair, computeScenarioNPV } from "../src/montecarlo.js";
+
+test("SPDX headers, trilingual support, and author signature exist", () => {
+  const html = fs.readFileSync("index.html", "utf8");
+  const readme = fs.readFileSync("README.md", "utf8");
+  assert.match(html, /SPDX-License-Identifier: AGPL-3\.0-or-later/);
+  assert.match(html, /MagoPredator/);
+  assert.match(html, /data-lang="es"/);
+  assert.match(html, /data-lang="fr"/);
+  assert.match(html, /data-lang="en"/);
+  assert.match(readme, /amurlaniakea/);
+});
+
+test("Box-Muller and Stage-Gate truncation behave mathematically", () => {
+  const [z0, z1] = boxMullerPair(0.5, 0.25);
+  assert.ok(Number.isFinite(z0) && Math.abs(z1 - Math.sqrt(-2 * Math.log(0.5))) < 1e-9);
+  const base = { capexMean: 250000, capexStd: 42000, cf1Mean: 85000, cf1Std: 26000, gMean: 0.12, gStd: 0.08, wacc: 0.10 };
+  const npvStd = computeScenarioNPV({ ...base, stageGate: false }, 0, -1.5, 0);
+  const npvSg = computeScenarioNPV({ ...base, stageGate: true }, 0, -1.5, 0);
+  assert.ok(npvSg > npvStd, "Stage-Gate must cap downside loss when CF1 < mean - std");
+});

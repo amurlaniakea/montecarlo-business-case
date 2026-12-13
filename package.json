@@ -1,0 +1,11 @@
+{
+  "name": "montecarlo-business-case",
+  "version": "1.0.0",
+  "description": "Monte Carlo Business Case Lab (VAN/TIR · NPV/IRR): simulador educativo trilingüe, cero dependencias",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "author": "Pedro Sordo Martínez <amurlaniakea@gmail.com>",
+  "repository": { "type": "git", "url": "git+https://github.com/amurlaniakea/montecarlo-business-case.git" },
+  "private": true,
+  "scripts": { "test": "node --test tests/*.test.js", "start": "python3 -m http.server 8000" }
+}

@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "Si usas este software, cítalo con estos metadatos. / If you use this software, please cite it as below."
+title: "Monte Carlo Business Case Lab (VAN / TIR · NPV / IRR)"
+authors:
+  - family-names: "Sordo Martínez"
+    given-names: "Pedro"
+    email: "amurlaniakea@gmail.com"
+repository-code: "https://github.com/amurlaniakea/montecarlo-business-case"
+url: "https://amurlaniakea.github.io/montecarlo-business-case/"
+license: AGPL-3.0-or-later
+keywords:
+  - monte-carlo
+  - npv
+  - irr
+  - real-options
+  - education

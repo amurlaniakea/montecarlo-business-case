@@ -733,6 +733,15 @@
   </style>
 </head>
 <body>
+<script>
+  if (location.protocol === "file:") {
+    document.body.insertAdjacentHTML("afterbegin",
+      '<p style="margin:0;padding:12px 16px;background:#b45309;color:#fff;font:14px/1.4 system-ui,sans-serif">' +
+      'ES: abre esta página con un servidor local (<code>python3 -m http.server 8000</code>) o en la demo en vivo. · ' +
+      'FR : ouvrez cette page via un serveur local ou la démo en ligne. · ' +
+      'EN: open this page through a local server or the live demo (ES modules do not load from file://).</p>');
+  }
+</script>
   <!-- ========================================================================
        HEADER
        ======================================================================== -->
@@ -914,6 +923,7 @@
             <span data-i18n="rerollBtn">Nueva Simulación (10.000)</span>
           </button>
           <button type="button" class="btn-secondary" id="resetBtn" data-i18n="resetBtn">Reset</button>
+          <button type="button" class="btn-secondary" id="exportCsvBtn" data-i18n="exportCsvBtn">Exportar CSV (10k)</button>
         </div>
       </section>
 
@@ -1050,7 +1060,8 @@
   <!-- ========================================================================
        QUANTITATIVE MONTE CARLO ENGINE & INTERACTIVE RENDERER (PURE ES6+)
        ======================================================================== -->
-  <script>
+  <script type="module">
+    import { N_SCENARIOS, clamp, createDraws, fillNormals, simulate, scenarioRows, buildScenariosCSV } from "./src/montecarlo.js";
     (() => {
       "use strict";
 
@@ -1076,6 +1087,7 @@
           sgActiveFmt: (rate, thr) => `Abandono activado en ${rate}% de escenarios (umbral CF₁ < ${thr})`,
           rerollBtn: "Nueva Simulación (10.000)",
           resetBtn: "Reset",
+          exportCsvBtn: "Exportar CSV (10k)",
           resultsTitle: "2. Resultados Financieros y Distribución de Riesgo",
           kpiBase: "VAN Determinista (Base)",
           kpiP10: "VAN P10 (Adverso)",
@@ -1129,6 +1141,7 @@
           sgActiveFmt: (rate, thr) => `Abandon déclenché dans ${rate} % des scénarios (seuil CF₁ < ${thr})`,
           rerollBtn: "Nouvelle Simulation (10 000)",
           resetBtn: "Réinitialiser",
+          exportCsvBtn: "Exporter CSV (10k)",
           resultsTitle: "2. Résultats Financiers et Distribution du Risque",
           kpiBase: "VAN Déterministe (Base)",
           kpiP10: "VAN P10 (Défavorable)",
@@ -1182,6 +1195,7 @@
           sgActiveFmt: (rate, thr) => `Abandonment triggered in ${rate}% of scenarios (CF₁ < ${thr})`,
           rerollBtn: "Re-run Simulation (10,000)",
           resetBtn: "Reset",
+          exportCsvBtn: "Export CSV (10k)",
           resultsTitle: "2. Financial Metrics & Risk Distribution",
           kpiBase: "Deterministic NPV (Base)",
           kpiP10: "NPV P10 (Downside)",
@@ -1222,18 +1236,6 @@
       /* ----------------------------------------------------------------------
          2. APPLICATION STATE & PRE-ALLOCATED TYPED ARRAYS (10,000 SCENARIOS)
          ---------------------------------------------------------------------- */
-      const N_SCENARIOS = 10000;
-      const TRANCHE_1 = 90000;
-
-      // Pre-allocated standard normal draws so moving sliders smoothly transforms
-      // the distribution (Common Random Numbers variance reduction) unless re-rolled!
-      const zCapex = new Float64Array(N_SCENARIOS);
-      const zCf1 = new Float64Array(N_SCENARIOS);
-      const zGrowth = new Float64Array(N_SCENARIOS);
-      const npvResults = new Float64Array(N_SCENARIOS);
-      const npvSorted = new Float64Array(N_SCENARIOS);
-      const irrResults = new Float64Array(N_SCENARIOS);
-
       const state = {
         lang: "es",
         capexMean: 250000,
@@ -1250,277 +1252,25 @@
       };
 
       /* ----------------------------------------------------------------------
-         3. MATHEMATICAL ENGINE: BOX-MULLER, DCF NPV & NEWTON-RAPHSON IRR
+         3. MOTOR: src/montecarlo.js (el mismo código que ejecutan los tests)
+         Las normales se reservan una vez (números aleatorios comunes) para que
+         los sliders deformen la distribución con suavidad hasta pulsar «Nueva simulación».
          ---------------------------------------------------------------------- */
+      const draws = createDraws(N_SCENARIOS);
+      let lastRun = null;
+
       function generateBoxMullerNormals() {
-        for (let i = 0; i < N_SCENARIOS; i += 2) {
-          // Draw 3 pairs of uniforms for CAPEX, CF1, and Growth
-          let u1 = 0, u2 = 0;
-          while (u1 <= 1e-12) u1 = Math.random();
-          u2 = Math.random();
-          const r1 = Math.sqrt(-2.0 * Math.log(u1));
-          const th1 = 2.0 * Math.PI * u2;
-          zCapex[i] = r1 * Math.cos(th1);
-          if (i + 1 < N_SCENARIOS) zCapex[i + 1] = r1 * Math.sin(th1);
-
-          let u3 = 0, u4 = 0;
-          while (u3 <= 1e-12) u3 = Math.random();
-          u4 = Math.random();
-          const r2 = Math.sqrt(-2.0 * Math.log(u3));
-          const th2 = 2.0 * Math.PI * u4;
-          zCf1[i] = r2 * Math.cos(th2);
-          if (i + 1 < N_SCENARIOS) zCf1[i + 1] = r2 * Math.sin(th2);
-
-          let u5 = 0, u6 = 0;
-          while (u5 <= 1e-12) u5 = Math.random();
-          u6 = Math.random();
-          const r3 = Math.sqrt(-2.0 * Math.log(u5));
-          const th3 = 2.0 * Math.PI * u6;
-          zGrowth[i] = r3 * Math.cos(th3);
-          if (i + 1 < N_SCENARIOS) zGrowth[i + 1] = r3 * Math.sin(th3);
-        }
-      }
-
-      function clamp(val, min, max) {
-        return val < min ? min : (val > max ? max : val);
-      }
-
-      // Fast IRR solver (Newton-Raphson with Bisection bracket fallback)
-      function solveIRR(cf0, cf1, cf2, cf3, cf4) {
-        const totalUndiscounted = cf0 + cf1 + cf2 + cf3 + cf4;
-        if (cf0 >= 0) return NaN;
-        if (cf1 <= 0 && cf2 <= 0 && cf3 <= 0 && cf4 <= 0) return -1.0;
-
-        let r = totalUndiscounted > 0 ? 0.15 : -0.15;
-        for (let iter = 0; iter < 24; iter++) {
-          const d1 = 1 + r;
-          if (d1 <= 0.005) break;
-          const d2 = d1 * d1;
-          const d3 = d2 * d1;
-          const d4 = d3 * d1;
-
-          const f = cf0 + cf1 / d1 + cf2 / d2 + cf3 / d3 + cf4 / d4;
-          if (Math.abs(f) < 1e-4) return r;
-
-          const df = -cf1 / d2 - (2 * cf2) / d3 - (3 * cf3) / d4 - (4 * cf4) / (d4 * d1);
-          if (Math.abs(df) < 1e-9) break;
-          const nextR = r - f / df;
-          if (nextR <= -0.99 || nextR > 10.0 || Number.isNaN(nextR)) break;
-          r = nextR;
-        }
-
-        // Bisection fallback on [-0.98, 5.0]
-        let lo = -0.98;
-        let hi = 5.0;
-        const evalNpv = (rate) => {
-          const d1 = 1 + rate;
-          return cf0 + cf1 / d1 + cf2 / (d1 * d1) + cf3 / (d1 * d1 * d1) + cf4 / (d1 * d1 * d1 * d1);
-        };
-        let fLo = evalNpv(lo);
-        let fHi = evalNpv(hi);
-        if (fLo * fHi > 0) return NaN;
-
-        for (let i = 0; i < 32; i++) {
-          const mid = 0.5 * (lo + hi);
-          const fMid = evalNpv(mid);
-          if (Math.abs(fMid) < 1e-3) return mid;
-          if (fLo * fMid <= 0) {
-            hi = mid;
-            fHi = fMid;
-          } else {
-            lo = mid;
-            fLo = fMid;
-          }
-        }
-        return 0.5 * (lo + hi);
+        fillNormals(draws);
       }
 
       function runSimulation() {
         const t0 = performance.now();
-
-        const {
-          capexMean,
-          capexStd,
-          cf1Mean,
-          cf1Std,
-          gMean,
-          gStd,
-          wacc,
-          stageGate
-        } = state;
-
-        const inv1 = 1 / (1 + wacc);
-        const inv2 = inv1 * inv1;
-        const inv3 = inv2 * inv1;
-        const inv4 = inv3 * inv1;
-
-        // Stage-Gate threshold: mean minus 1 standard deviation
-        const sgThreshold = cf1Mean - cf1Std;
-
-        let lossCount = 0;
-        let abandonCount = 0;
-        let sumCf0 = 0, sumCf1 = 0, sumCf2 = 0, sumCf3 = 0, sumCf4 = 0;
-
-        for (let s = 0; s < N_SCENARIOS; s++) {
-          // 1. Sample & clip parameters
-          const minCapex = stageGate ? TRANCHE_1 : 10000;
-          const capex_s = clamp(capexMean + capexStd * zCapex[s], minCapex, 5000000);
-          const cf1_s = clamp(cf1Mean + cf1Std * zCf1[s], -150000, 3000000);
-          const g_s = clamp(gMean + gStd * zGrowth[s], -0.65, 1.50);
-
-          let cf0, cf1, cf2, cf3, cf4;
-
-          if (!stageGate) {
-            cf0 = -capex_s;
-            cf1 = cf1_s;
-            cf2 = cf1 * (1 + g_s);
-            cf3 = cf2 * (1 + g_s);
-            cf4 = cf3 * (1 + g_s);
-          } else {
-            // Stage-Gate Real Option (90k initial commitment + remaining tranche at Year 1 if viable)
-            const tranche1 = Math.min(TRANCHE_1, capex_s);
-            const tranche2 = Math.max(0, capex_s - tranche1);
-            cf0 = -tranche1;
-
-            if (cf1_s < sgThreshold) {
-              // Abandon project after Year 1: save tranche2, future cash flows = 0
-              abandonCount++;
-              cf1 = cf1_s;
-              cf2 = 0;
-              cf3 = 0;
-              cf4 = 0;
-            } else {
-              // Continue project: deploy second CAPEX tranche alongside Year 1 operating CF
-              cf1 = cf1_s - tranche2;
-              cf2 = cf1_s * (1 + g_s);
-              cf3 = cf2 * (1 + g_s);
-              cf4 = cf3 * (1 + g_s);
-            }
-          }
-
-          const npv_s = cf0 + cf1 * inv1 + cf2 * inv2 + cf3 * inv3 + cf4 * inv4;
-          npvResults[s] = npv_s;
-          npvSorted[s] = npv_s;
-          if (npv_s < 0) lossCount++;
-
-          sumCf0 += cf0;
-          sumCf1 += cf1;
-          sumCf2 += cf2;
-          sumCf3 += cf3;
-          sumCf4 += cf4;
-        }
-
-        // Sort copy of NPVs for exact percentiles
-        npvSorted.sort();
-        const p10 = npvSorted[Math.floor(N_SCENARIOS * 0.10)];
-        const p50 = npvSorted[Math.floor(N_SCENARIOS * 0.50)];
-        const p90 = npvSorted[Math.floor(N_SCENARIOS * 0.90)];
-        const minNpv = npvSorted[0];
-        const maxNpv = npvSorted[N_SCENARIOS - 1];
-
-        // Deterministic Base Case (evaluated at exact means)
-        let detCf0, detCf1, detCf2, detCf3, detCf4;
-        if (!stageGate) {
-          detCf0 = -capexMean;
-          detCf1 = cf1Mean;
-          detCf2 = detCf1 * (1 + gMean);
-          detCf3 = detCf2 * (1 + gMean);
-          detCf4 = detCf3 * (1 + gMean);
-        } else {
-          const t1 = Math.min(TRANCHE_1, capexMean);
-          const t2 = Math.max(0, capexMean - t1);
-          detCf0 = -t1;
-          if (cf1Mean < sgThreshold) {
-            detCf1 = cf1Mean;
-            detCf2 = 0;
-            detCf3 = 0;
-            detCf4 = 0;
-          } else {
-            detCf1 = cf1Mean - t2;
-            detCf2 = cf1Mean * (1 + gMean);
-            detCf3 = detCf2 * (1 + gMean);
-            detCf4 = detCf3 * (1 + gMean);
-          }
-        }
-        const baseNpv = detCf0 + detCf1 * inv1 + detCf2 * inv2 + detCf3 * inv3 + detCf4 * inv4;
-        const baseIrr = solveIRR(detCf0, detCf1, detCf2, detCf3, detCf4);
-
-        // Compute IRR on a representative 1,000-scenario subsample for instant P50 IRR (<1ms)
-        const subIrrs = [];
-        for (let s = 0; s < N_SCENARIOS; s += 10) {
-          const minCapex = stageGate ? TRANCHE_1 : 10000;
-          const capex_s = clamp(capexMean + capexStd * zCapex[s], minCapex, 5000000);
-          const cf1_s = clamp(cf1Mean + cf1Std * zCf1[s], -150000, 3000000);
-          const g_s = clamp(gMean + gStd * zGrowth[s], -0.65, 1.50);
-          let c0, c1, c2, c3, c4;
-          if (!stageGate) {
-            c0 = -capex_s; c1 = cf1_s; c2 = c1 * (1 + g_s); c3 = c2 * (1 + g_s); c4 = c3 * (1 + g_s);
-          } else {
-            const t1 = Math.min(TRANCHE_1, capex_s);
-            const t2 = Math.max(0, capex_s - t1);
-            c0 = -t1;
-            if (cf1_s < sgThreshold) {
-              c1 = cf1_s; c2 = 0; c3 = 0; c4 = 0;
-            } else {
-              c1 = cf1_s - t2; c2 = cf1_s * (1 + g_s); c3 = c2 * (1 + g_s); c4 = c3 * (1 + g_s);
-            }
-          }
-          const irr = solveIRR(c0, c1, c2, c3, c4);
-          if (!Number.isNaN(irr)) subIrrs.push(irr);
-        }
-        subIrrs.sort((a, b) => a - b);
-        const medianIrr = subIrrs.length > 0 ? subIrrs[Math.floor(subIrrs.length * 0.5)] : NaN;
-
-        // Build histogram bins (60 bins spanning P0.2 to P99.8 for crisp visual resolution)
-        const lowBound = Math.min(npvSorted[Math.floor(N_SCENARIOS * 0.002)], baseNpv, -10000);
-        const highBound = Math.max(npvSorted[Math.floor(N_SCENARIOS * 0.998)], baseNpv, 10000);
-        const numBins = 60;
-        const binWidth = (highBound - lowBound) / numBins || 1;
-        const bins = new Array(numBins);
-        for (let b = 0; b < numBins; b++) {
-          bins[b] = {
-            x0: lowBound + b * binWidth,
-            x1: lowBound + (b + 1) * binWidth,
-            count: 0
-          };
-        }
-        for (let s = 0; s < N_SCENARIOS; s++) {
-          const val = npvResults[s];
-          let idx = Math.floor((val - lowBound) / binWidth);
-          if (idx < 0) idx = 0;
-          if (idx >= numBins) idx = numBins - 1;
-          bins[idx].count++;
-        }
-
-        const elapsedMs = performance.now() - t0;
-
-        state.bins = bins;
-        state.lastMetrics = {
-          baseNpv,
-          baseIrr,
-          medianIrr,
-          p10,
-          p50,
-          p90,
-          minNpv,
-          maxNpv,
-          lowBound,
-          highBound,
-          lossCount,
-          lossProb: (lossCount / N_SCENARIOS) * 100,
-          abandonRate: ((abandonCount / N_SCENARIOS) * 100).toFixed(1),
-          sgThreshold,
-          elapsedMs,
-          detFlows: [detCf0, detCf1, detCf2, detCf3, detCf4],
-          meanFlows: [
-            sumCf0 / N_SCENARIOS,
-            sumCf1 / N_SCENARIOS,
-            sumCf2 / N_SCENARIOS,
-            sumCf3 / N_SCENARIOS,
-            sumCf4 / N_SCENARIOS
-          ]
-        };
-
+        const { capexMean, capexStd, cf1Mean, cf1Std, gMean, gStd, wacc, stageGate } = state;
+        const run = simulate({ capexMean, capexStd, cf1Mean, cf1Std, gMean, gStd, wacc, stageGate }, draws);
+        run.metrics.elapsedMs = performance.now() - t0;
+        lastRun = run;
+        state.bins = run.bins;
+        state.lastMetrics = run.metrics;
         updateUI();
         drawHistogram();
       }
@@ -1809,6 +1559,17 @@
         runSimulation();
       });
 
+      document.getElementById("exportCsvBtn").addEventListener("click", () => {
+        if (!lastRun) return;
+        const csv = buildScenariosCSV(scenarioRows(lastRun));
+        const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+        const a = Object.assign(document.createElement("a"), { href: url, download: "montecarlo_10k.csv" });
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+
       document.getElementById("resetBtn").addEventListener("click", () => {
         const defaults = {
           capexMean: [250000, 250000],
@@ -1907,26 +1668,5 @@
       runSimulation();
     })();
   </script>
-<button id="exportCsvBtn" type="button" style="margin:8px 0">CSV (10k)</button>
-<script type="module">
-import { buildScenariosCSV, computeIRR } from "./src/montecarlo.js";
-document.getElementById("exportCsvBtn")?.addEventListener("click", () => {
-  const rows = (window.__lastScenarios || []).map((s) => ({ ...s, irr: computeIRR(s.cashFlows) }));
-  const blob = new Blob([buildScenariosCSV(rows)], { type: "text/csv;charset=utf-8;" });
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "montecarlo_10k.csv" });
-  a.click();
-});
-</script>
-<script type="module">
-const CSV_LABELS = { es: "Exportar CSV (10k)", fr: "Exporter CSV (10k)", en: "Export CSV (10k)" };
-function syncCsvLabel() {
-  const btn = document.getElementById("exportCsvBtn");
-  if (!btn) return;
-  const lang = document.documentElement.lang || document.querySelector("[data-lang]")?.getAttribute("data-lang") || "es";
-  btn.textContent = CSV_LABELS[lang] || CSV_LABELS.es;
-}
-document.addEventListener("click", () => queueMicrotask(syncCsvLabel));
-syncCsvLabel();
-</script>
 </body>
 </html>

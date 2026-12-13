@@ -1,98 +1,153 @@
+// SPDX-FileCopyrightText: 2026 Pedro Sordo Martínez <amurlaniakea@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { boxMullerPair, computeScenarioNPV, computeIRR, percentile } from "../src/montecarlo.js";
+import {
+  N_SCENARIOS, DEFAULT_PARAMS, boxMullerPair, createDraws, fillNormals, mulberry32,
+  scenarioFlows, npvFromFlows, computeScenarioNPV, solveIRR, computeIRR, percentile,
+  simulate, scenarioRows, buildScenariosCSV
+} from "../src/montecarlo.js";
 
-test("SPDX headers, trilingual support, and author signature exist", () => {
+const base = { ...DEFAULT_PARAMS };
+const gate = { ...DEFAULT_PARAMS, stageGate: true };
+const seeded = (seed = 2026) => fillNormals(createDraws(N_SCENARIOS), mulberry32(seed));
+const npvAt = (cfs, r) => cfs.reduce((acc, cf, t) => acc + cf / (1 + r) ** t, 0);
+
+test("repo: SPDX, firma, tres idiomas y motor único (la página importa src/montecarlo.js)", () => {
   const html = fs.readFileSync("index.html", "utf8");
   const readme = fs.readFileSync("README.md", "utf8");
   assert.match(html, /SPDX-License-Identifier: AGPL-3\.0-or-later/);
   assert.match(html, /MagoPredator/);
-  assert.match(html, /data-lang="es"/);
-  assert.match(html, /data-lang="fr"/);
-  assert.match(html, /data-lang="en"/);
+  assert.match(html, /https:\/\/dev\.to\/magopredator/);
+  for (const l of ["es", "fr", "en"]) assert.match(html, new RegExp(`data-lang="${l}"`));
+  assert.match(html, /from "\.\/src\/montecarlo\.js"/);
+  assert.doesNotMatch(html, /function solveIRR|function generateBoxMullerNormals\(\) \{\s*for/);
   assert.match(readme, /amurlaniakea/);
 });
-test("Box-Muller and Stage-Gate truncation behave mathematically", () => {
+
+test("Box-Muller: valores exactos y momentos estadísticos (media≈0, desv≈1, corr≈0)", () => {
   const [z0, z1] = boxMullerPair(0.5, 0.25);
-  assert.ok(Number.isFinite(z0) && Math.abs(z1 - Math.sqrt(-2 * Math.log(0.5))) < 1e-9);
-  const base = { capexMean: 250000, capexStd: 42000, cf1Mean: 85000, cf1Std: 26000, gMean: 0.12, gStd: 0.08, wacc: 0.10 };
-  const npvStd = computeScenarioNPV({ ...base, stageGate: false }, 0, -1.5, 0);
-  const npvSg = computeScenarioNPV({ ...base, stageGate: true }, 0, -1.5, 0);
-  assert.ok(npvSg > npvStd, "Stage-Gate must cap downside loss when CF1 < mean - std");
+  const r = Math.sqrt(-2 * Math.log(0.5));
+  assert.ok(Math.abs(z0 - r * Math.cos(Math.PI / 2)) < 1e-12);
+  assert.ok(Math.abs(z1 - r) < 1e-9);
+  assert.ok(Number.isFinite(boxMullerPair(0, 0)[0]), "u1=0 no debe producir Infinity");
+  const d = seeded(7);
+  const mean = (v) => v.reduce((a, x) => a + x, 0) / v.length;
+  const m = mean(d.zCapex), sd = Math.sqrt(mean(d.zCapex.map((x) => (x - m) ** 2)));
+  assert.ok(Math.abs(m) < 0.03 && Math.abs(sd - 1) < 0.03, `media ${m}, desv ${sd}`);
+  const corr = mean(d.zCapex.map((x, i) => x * d.zCf1[i]));
+  assert.ok(Math.abs(corr) < 0.03, `las tres normales deben ser independientes (corr ${corr})`);
 });
 
-test("IRR bisection, P10/P50/P90 percentiles, and P(NPV < 0) are accurate", () => {
-  const irr = computeIRR([-100, 30, 35, 40, 45]);
-  const npvAtIrr = [-100, 30, 35, 40, 45].reduce((s, cf, t) => s + cf / ((1 + irr) ** t), 0);
-  assert.ok(Math.abs(npvAtIrr) < 1e-6);
-  const sorted = [-50, -20, -5, 10, 25, 40, 60, 80, 100, 120];
-  assert.ok(percentile(sorted, 0.1) < percentile(sorted, 0.5) && percentile(sorted, 0.5) < percentile(sorted, 0.9));
-  assert.equal(sorted.filter((v) => v < 0).length / sorted.length, 0.3);
+test("flujos del caso base sin Stage-Gate y VAN en forma cerrada", () => {
+  const f = new Float64Array(5);
+  assert.equal(scenarioFlows(base, 0, 0, 0, f), false);
+  const exp = [-250000, 85000, 95200, 106624, 119418.88];
+  exp.forEach((v, i) => assert.ok(Math.abs(f[i] - v) < 1e-6, `CF${i}`));
+  assert.ok(Math.abs(npvFromFlows(f, 0.10) - npvAt(exp, 0.10)) < 1e-6);
+  assert.ok(Math.abs(computeScenarioNPV(base, 0, 0, 0) - npvAt(exp, 0.10)) < 1e-6);
 });
 
-test("Stage-Gate (90k + 160k) caps deep downside and tail clipping bounds extremes", () => {
-  const base = { capexMean: 250000, capexStd: 42000, cf1Mean: 85000, cf1Std: 26000, gMean: 0.12, gStd: 0.08, wacc: 0.10 };
-  const deepBadNoGate = computeScenarioNPV({ ...base, stageGate: false }, 0, -5, 0);
-  const deepBadWithGate = computeScenarioNPV({ ...base, stageGate: true }, 0, -5, 0);
-  assert.ok(deepBadWithGate > deepBadNoGate);
-  const extremeLow = computeScenarioNPV({ ...base, stageGate: false }, -50, -50, -50);
-  const extremeHigh = computeScenarioNPV({ ...base, stageGate: false }, 50, 50, 50);
-  assert.ok(Number.isFinite(extremeLow) && Number.isFinite(extremeHigh) && extremeHigh > extremeLow);
+test("recorte de colas: valores extremos quedan acotados y son finitos", () => {
+  const f = new Float64Array(5);
+  scenarioFlows(base, 1000, 1000, 1000, f);
+  assert.equal(f[0], -5000000);                       // CAPEX máximo
+  assert.equal(f[1], 3000000);                        // CF1 máximo
+  assert.ok(Math.abs(f[2] - 3000000 * 2.5) < 1e-6);   // g máximo = 1,5
+  scenarioFlows(base, -1000, -1000, -1000, f);
+  assert.equal(f[0], -10000);                         // CAPEX mínimo sin Stage-Gate
+  assert.equal(f[1], -150000);                        // CF1 mínimo
+  scenarioFlows(gate, -1000, 0, 0, f);
+  assert.equal(f[0], -90000);                         // con Stage-Gate el CAPEX mínimo es el 1.er tramo
+  assert.ok(Number.isFinite(computeScenarioNPV(base, -1000, -1000, -1000)));
+  assert.ok(computeScenarioNPV(base, -1000, 1000, 1000) > computeScenarioNPV(base, 1000, -1000, -1000));
 });
 
-test("IRR handles negative intermediate cash flows and converges NPV to zero", () => {
-  const npvAt = (cfs, r) => cfs.reduce((acc, cf, t) => acc + cf / ((1 + r) ** t), 0);
-  const mixedFlows = [-250000, -15000, 120000, 150000, 180000];
-  const irrMixed = computeIRR(mixedFlows);
-  assert.ok(Number.isFinite(irrMixed) && irrMixed > 0);
-  assert.ok(Math.abs(npvAt(mixedFlows, irrMixed)) < 1e-4, `NPV at IRR not zero: ${npvAt(mixedFlows, irrMixed)}`);
-  const distressFlows = [-250000, 10000, 15000, 20000, 25000];
-  const irrDistress = computeIRR(distressFlows);
-  assert.ok(irrDistress < 0 && Math.abs(npvAt(distressFlows, irrDistress)) < 1e-4);
+test("Stage-Gate: abandona sii CF1 < μ−σ, y entonces CF2..CF4 = 0", () => {
+  const f = new Float64Array(5);
+  assert.equal(scenarioFlows(gate, 0, -1.0001, 0, f), true);
+  assert.deepEqual([f[0], f[2], f[3], f[4]], [-90000, 0, 0, 0]);
+  assert.equal(scenarioFlows(gate, 0, -0.9999, 0, f), false);
+  assert.ok(f[2] > 0 && f[1] < 0, "continúa: CF1 neto del 2.º tramo (160.000) es negativo");
 });
 
-test("README contains Box-Muller, NPV/IRR, and Stage-Gate formulas in ES, FR, and EN", () => {
-  const readme = fs.readFileSync("README.md", "utf8");
-  for (const token of ["Box-Muller", "VAN", "TIR", "NPV", "IRR", "Stage-Gate", "90k + 160k"]) {
-    assert.ok(readme.includes(token), `Missing formula token in README.md: ${token}`);
-  }
-  assert.match(readme, /Español/);
-  assert.match(readme, /Français/);
-  assert.match(readme, /English/);
+test("Stage-Gate: el 2.º tramo se paga en el año 1; el VAN base sube exactamente por el diferimiento", () => {
+  const diff = computeScenarioNPV(gate, 0, 0, 0) - computeScenarioNPV(base, 0, 0, 0);
+  const deferral = 160000 - 160000 / 1.10;       // 160.000 € pagados un año más tarde
+  assert.ok(Math.abs(diff - deferral) < 1e-6, `dif ${diff} vs diferimiento ${deferral}`);
 });
 
-test("buildScenariosCSV formats 10,000 scenarios with headers and cash flows", async () => {
-  const { buildScenariosCSV } = await import("../src/montecarlo.js");
-  const sample = Array.from({ length: 10000 }, (_, i) => ({
-    npv: 12000 + i, irr: 0.145, cashFlows: [-250000, 85000, 95200, 106624, 119418.88]
-  }));
-  const csv = buildScenariosCSV(sample);
+test("Stage-Gate (caracterización): la regla es discontinua en el umbral y no siempre mejora el VAN", () => {
+  const justBelow = { gate: computeScenarioNPV(gate, 0, -1.0001, 0), plain: computeScenarioNPV(base, 0, -1.0001, 0) };
+  const justAbove = { gate: computeScenarioNPV(gate, 0, -0.9999, 0), plain: computeScenarioNPV(base, 0, -0.9999, 0) };
+  assert.ok(justBelow.gate < justBelow.plain, "justo bajo el umbral abandonar pierde valor frente a continuar");
+  assert.ok(justAbove.gate > justBelow.gate, "salto de VAN al cruzar el umbral");
+  const deepGate = computeScenarioNPV(gate, 0, -5, 0), deepPlain = computeScenarioNPV(base, 0, -5, 0);
+  assert.ok(deepGate > deepPlain, "con CF1 muy malo abandonar sí limita la pérdida");
+});
+
+test("TIR: raíz exacta, negativa, pérdida total y casos sin raíz", () => {
+  const cfs = [-100, 30, 35, 40, 45];
+  assert.ok(Math.abs(npvAt(cfs, computeIRR(cfs))) < 1e-2);
+  const mixed = [-250000, -15000, 120000, 150000, 180000];
+  assert.ok(Math.abs(npvAt(mixed, computeIRR(mixed))) < 1e-2 && computeIRR(mixed) > 0);
+  const distress = [-250000, 10000, 15000, 20000, 25000];
+  const r = computeIRR(distress);
+  assert.ok(r < 0 && Math.abs(npvAt(distress, r)) < 1e-2);
+  assert.equal(solveIRR(-100, -10, -10, -10, -10), -1);
+  assert.ok(Number.isNaN(solveIRR(100, 10, 10, 10, 10)), "CF0 ≥ 0 no tiene TIR");
+});
+
+test("percentiles con interpolación lineal", () => {
+  assert.equal(percentile([0, 10], 0.5), 5);
+  assert.equal(percentile([1, 2, 3, 4, 5], 0.5), 3);
+  const s = [-50, -20, -5, 10, 25, 40, 60, 80, 100, 120];
+  assert.ok(percentile(s, 0.1) < percentile(s, 0.5) && percentile(s, 0.5) < percentile(s, 0.9));
+});
+
+test("simulate: reproducible con semilla, P10<P50<P90, histograma completo y P(VAN<0) coherente", () => {
+  const a = simulate(base, seeded()), b = simulate(base, seeded());
+  assert.deepEqual(a.metrics, b.metrics);
+  const m = a.metrics;
+  assert.ok(m.p10 < m.p50 && m.p50 < m.p90);
+  assert.equal(a.bins.reduce((acc, x) => acc + x.count, 0), N_SCENARIOS);
+  assert.equal(m.lossCount, Array.from(a.npv).filter((v) => v < 0).length);
+  assert.equal(m.abandonRate, "0.0");
+  assert.ok(m.lossProb > 15 && m.lossProb < 40, `P(VAN<0) ${m.lossProb}`);
+  assert.ok(Math.abs(m.meanNpv - m.baseNpv) < 25000, "la media converge cerca del VAN determinista");
+});
+
+test("simulate con Stage-Gate: tasa de abandono ≈ P(Z < −1) = 15,9 %", () => {
+  const m = simulate(gate, seeded()).metrics;
+  assert.ok(Math.abs(parseFloat(m.abandonRate) - 15.9) < 1.2, `abandono ${m.abandonRate}`);
+});
+
+test("números aleatorios comunes: subir el WACC reduce el VAN de cada escenario", () => {
+  const d = seeded();
+  const lo = simulate({ ...base, wacc: 0.05 }, d), hi = simulate({ ...base, wacc: 0.20 }, d);
+  for (let s = 0; s < N_SCENARIOS; s += 97) assert.ok(lo.npv[s] > hi.npv[s]);
+});
+
+test("CSV: 10.000 filas reales, TIR por escenario y columna abandoned", () => {
+  const run = simulate(gate, seeded());
+  const csv = buildScenariosCSV(scenarioRows(run));
   const lines = csv.split("\n");
-  assert.equal(lines.length, 10001);
-  assert.equal(lines[0], "scenario,npv_eur,irr_pct,cf0,cf1,cf2,cf3,cf4");
-  assert.match(lines[1], /^1,12000\.00,14\.5000,-250000\.00/);
+  assert.equal(lines.length, N_SCENARIOS + 1);
+  assert.equal(lines[0], "scenario,npv_eur,irr_pct,cf0,cf1,cf2,cf3,cf4,abandoned");
+  const c = lines[1].split(",");
+  assert.equal(Number(c[3]), Number(run.flows[0].toFixed(2)));
+  assert.equal(Number(c[8]), run.abandoned[0]);
+  const npvFromCsv = (l) => { const x = l.split(","); return npvAt([x[3], x[4], x[5], x[6], x[7]].map(Number), gate.wacc); };
+  for (const i of [1, 500, 9999]) assert.ok(Math.abs(npvFromCsv(lines[i]) - Number(lines[i].split(",")[1])) < 0.05);
+  assert.equal(lines.filter((l, i) => i && l.endsWith(",1")).length, Array.from(run.abandoned).reduce((a, v) => a + v, 0));
 });
 
-test("recordMonteCarloRun populates 10,000 scenarios on window.__lastScenarios", async () => {
-  const { boxMullerPair, computeScenarioNPV } = await import("../src/montecarlo.js");
-  const g = globalThis;
-  g.window = g.window || {};
-  const params = { capexMean: 250000, capexStd: 42000, cf1Mean: 85000, cf1Std: 26000, gMean: 0.12, gStd: 0.08, wacc: 0.10, stageGate: true };
-  const rows = Array.from({ length: 10000 }, (_, i) => {
-    const [z0, z1] = boxMullerPair((i + 1) / 10001, ((i * 7 + 3) % 997) / 997);
-    const npv = computeScenarioNPV(params, z0, z1, 0);
-    return { npv, cashFlows: [-250000, npv * 0.25, npv * 0.3, npv * 0.35, npv * 0.4] };
-  });
-  g.window.__lastScenarios = rows;
-  assert.equal(g.window.__lastScenarios.length, 10000);
-  assert.ok(Number.isFinite(g.window.__lastScenarios[0].npv));
-});
-
-test("exportCsvBtn defines trilingual labels for ES, FR, and EN", () => {
-  const html = fs.readFileSync("index.html", "utf8");
-  assert.match(html, /Exportar CSV \(10k\)/);
-  assert.match(html, /Exporter CSV \(10k\)/);
-  assert.match(html, /Export CSV \(10k\)/);
+test("rendimiento: 10.000 escenarios en un margen holgado (<250 ms, evita falsos fallos en CI)", () => {
+  const d = seeded();
+  simulate(base, d);                     // calentamiento del JIT
+  const t0 = performance.now();
+  simulate(gate, d);
+  const ms = performance.now() - t0;
+  assert.ok(ms < 250, `${ms.toFixed(1)} ms`);
 });

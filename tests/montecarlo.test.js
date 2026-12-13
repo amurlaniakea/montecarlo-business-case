@@ -151,3 +151,18 @@ test("rendimiento: 10.000 escenarios en un margen holgado (<250 ms, evita falsos
   const ms = performance.now() - t0;
   assert.ok(ms < 250, `${ms.toFixed(1)} ms`);
 });
+
+test("README: modelo, Stage-Gate, límites, uso, cita y firma presentes en los tres idiomas", () => {
+  const readme = fs.readFileSync("README.md", "utf8");
+  for (const token of ["Box-Muller", "VAN", "TIR", "NPV", "IRR", "Stage-Gate", "90.000", "CITATION.cff", "https://dev.to/magopredator"]) {
+    assert.ok(readme.includes(token), `Falta en README.md: ${token}`);
+  }
+  for (const h of ["## 🇪🇸 Español", "## 🇫🇷 Français", "## 🇬🇧 English"]) assert.ok(readme.includes(h), h);
+  assert.ok(fs.existsSync("CITATION.cff") && fs.existsSync("LICENSE") && fs.existsSync(".nojekyll"));
+});
+
+test("README: la tabla de ejemplo (semilla 2026, parámetros por defecto) sigue coincidiendo con el motor", () => {
+  const none = simulate(base, seeded(2026)).metrics, sg = simulate(gate, seeded(2026)).metrics;
+  assert.deepEqual([Math.round(none.meanNpv), Math.round(none.p10), none.lossProb.toFixed(1)], [69387, -70817, "27.2"]);
+  assert.deepEqual([Math.round(sg.meanNpv), Math.round(sg.p10), sg.lossProb.toFixed(1), sg.abandonRate], [86419, -45775, "24.7", "15.6"]);
+});

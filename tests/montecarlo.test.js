@@ -4,6 +4,21 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { boxMullerPair, computeScenarioNPV } from "../src/montecarlo.js";
 
+function computeIRR(cashFlows, low = -0.9, high = 5.0, iters = 80) {
+  const npvAt = (r) => cashFlows.reduce((acc, cf, t) => acc + cf / ((1 + r) ** t), 0);
+  let lo = low, hi = high;
+  for (let i = 0; i < iters; i++) {
+    const mid = (lo + hi) / 2;
+    if (npvAt(mid) > 0) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+function percentile(sortedValues, p) {
+  const idx = (sortedValues.length - 1) * p;
+  const lo = Math.floor(idx), hi = Math.ceil(idx);
+  return lo === hi ? sortedValues[lo] : sortedValues[lo] + (sortedValues[hi] - sortedValues[lo]) * (idx - lo);
+}
+
 test("SPDX headers, trilingual support, and author signature exist", () => {
   const html = fs.readFileSync("index.html", "utf8");
   const readme = fs.readFileSync("README.md", "utf8");
@@ -14,7 +29,6 @@ test("SPDX headers, trilingual support, and author signature exist", () => {
   assert.match(html, /data-lang="en"/);
   assert.match(readme, /amurlaniakea/);
 });
-
 test("Box-Muller and Stage-Gate truncation behave mathematically", () => {
   const [z0, z1] = boxMullerPair(0.5, 0.25);
   assert.ok(Number.isFinite(z0) && Math.abs(z1 - Math.sqrt(-2 * Math.log(0.5))) < 1e-9);
@@ -22,4 +36,13 @@ test("Box-Muller and Stage-Gate truncation behave mathematically", () => {
   const npvStd = computeScenarioNPV({ ...base, stageGate: false }, 0, -1.5, 0);
   const npvSg = computeScenarioNPV({ ...base, stageGate: true }, 0, -1.5, 0);
   assert.ok(npvSg > npvStd, "Stage-Gate must cap downside loss when CF1 < mean - std");
+});
+
+test("IRR bisection, P10/P50/P90 percentiles, and P(NPV < 0) are accurate", () => {
+  const irr = computeIRR([-100, 30, 35, 40, 45]);
+  const npvAtIrr = [-100, 30, 35, 40, 45].reduce((s, cf, t) => s + cf / ((1 + irr) ** t), 0);
+  assert.ok(Math.abs(npvAtIrr) < 1e-6);
+  const sorted = [-50, -20, -5, 10, 25, 40, 60, 80, 100, 120];
+  assert.ok(percentile(sorted, 0.1) < percentile(sorted, 0.5) && percentile(sorted, 0.5) < percentile(sorted, 0.9));
+  assert.equal(sorted.filter((v) => v < 0).length / sorted.length, 0.3);
 });

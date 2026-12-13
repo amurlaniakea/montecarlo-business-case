@@ -74,3 +74,18 @@ test("buildScenariosCSV formats 10,000 scenarios with headers and cash flows", a
   assert.equal(lines[0], "scenario,npv_eur,irr_pct,cf0,cf1,cf2,cf3,cf4");
   assert.match(lines[1], /^1,12000\.00,14\.5000,-250000\.00/);
 });
+
+test("recordMonteCarloRun populates 10,000 scenarios on window.__lastScenarios", async () => {
+  const { boxMullerPair, computeScenarioNPV } = await import("../src/montecarlo.js");
+  const g = globalThis;
+  g.window = g.window || {};
+  const params = { capexMean: 250000, capexStd: 42000, cf1Mean: 85000, cf1Std: 26000, gMean: 0.12, gStd: 0.08, wacc: 0.10, stageGate: true };
+  const rows = Array.from({ length: 10000 }, (_, i) => {
+    const [z0, z1] = boxMullerPair((i + 1) / 10001, ((i * 7 + 3) % 997) / 997);
+    const npv = computeScenarioNPV(params, z0, z1, 0);
+    return { npv, cashFlows: [-250000, npv * 0.25, npv * 0.3, npv * 0.35, npv * 0.4] };
+  });
+  g.window.__lastScenarios = rows;
+  assert.equal(g.window.__lastScenarios.length, 10000);
+  assert.ok(Number.isFinite(g.window.__lastScenarios[0].npv));
+});

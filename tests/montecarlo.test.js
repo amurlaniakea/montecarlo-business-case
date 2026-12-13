@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
   N_SCENARIOS, DEFAULT_PARAMS, boxMullerPair, createDraws, fillNormals, mulberry32,
-  scenarioFlows, npvFromFlows, computeScenarioNPV, solveIRR, computeIRR, percentile,
+  scenarioFlows, npvFromFlows, computeScenarioNPV, solveIRR, computeIRR, percentile, gateThreshold,
   simulate, scenarioRows, buildScenariosCSV
 } from "../src/montecarlo.js";
 
@@ -154,7 +154,7 @@ test("rendimiento: 10.000 escenarios en un margen holgado (<250 ms, evita falsos
 
 test("README: modelo, Stage-Gate, límites, uso, cita y firma presentes en los tres idiomas", () => {
   const readme = fs.readFileSync("README.md", "utf8");
-  for (const token of ["Box-Muller", "VAN", "TIR", "NPV", "IRR", "Stage-Gate", "90.000", "CITATION.cff", "https://dev.to/magopredator"]) {
+  for (const token of ["Box-Muller", "VAN", "TIR", "NPV", "IRR", "Stage-Gate", "90.000", "CITATION.cff", "https://dev.to/magopredator", "regla óptima", "51.088", "88.982"]) {
     assert.ok(readme.includes(token), `Falta en README.md: ${token}`);
   }
   for (const h of ["## 🇪🇸 Español", "## 🇫🇷 Français", "## 🇬🇧 English"]) assert.ok(readme.includes(h), h);
@@ -165,4 +165,48 @@ test("README: la tabla de ejemplo (semilla 2026, parámetros por defecto) sigue 
   const none = simulate(base, seeded(2026)).metrics, sg = simulate(gate, seeded(2026)).metrics;
   assert.deepEqual([Math.round(none.meanNpv), Math.round(none.p10), none.lossProb.toFixed(1)], [69387, -70817, "27.2"]);
   assert.deepEqual([Math.round(sg.meanNpv), Math.round(sg.p10), sg.lossProb.toFixed(1), sg.abandonRate], [86419, -45775, "24.7", "15.6"]);
+});
+
+test("regla óptima: umbral t2/(d·A) ≈ 51.088 € (con 160.000 €) y el abandono cambia exactamente en él", () => {
+  const opt = { ...gate, gateRule: "optimal" };
+  const thr = gateThreshold(opt, 160000);
+  assert.ok(Math.abs(thr - 51088) < 1, `umbral ${thr}`);
+  assert.ok(thr < gateThreshold(gate, 160000), "el umbral óptimo es más bajo que μ−σ = 59.000 €");
+  const f = new Float64Array(5);
+  const z = (cf1) => (cf1 - base.cf1Mean) / base.cf1Std;
+  assert.equal(scenarioFlows(opt, 0, z(thr - 1), 0, f), true);
+  assert.equal(scenarioFlows(opt, 0, z(thr + 1), 0, f), false);
+  assert.equal(gateThreshold(opt, 0), 0, "sin 2.º tramo solo se abandona si CF1 < 0");
+});
+
+test("umbral fijo parametrizable: μ − k·σ", () => {
+  assert.equal(gateThreshold({ ...gate, gateK: 2 }, 160000), 85000 - 2 * 26000);
+  assert.equal(gateThreshold({ ...gate, gateK: 0 }, 160000), 85000);
+  const lo = simulate({ ...gate, gateK: 2 }, seeded()).metrics, hi = simulate({ ...gate, gateK: 0.5 }, seeded()).metrics;
+  assert.ok(parseFloat(lo.abandonRate) < parseFloat(hi.abandonRate));
+});
+
+test("la regla óptima supera en VAN medio a cualquier umbral fijo k ∈ {0 … 2}", () => {
+  const d = seeded(2026);
+  const opt = simulate({ ...gate, gateRule: "optimal" }, d).metrics;
+  for (const k of [0, 0.5, 1, 1.5, 2]) {
+    const fx = simulate({ ...gate, gateK: k }, d).metrics;
+    assert.ok(opt.meanNpv > fx.meanNpv, `k=${k}: óptima ${opt.meanNpv} vs fija ${fx.meanNpv}`);
+  }
+  assert.deepEqual([Math.round(opt.meanNpv), Math.round(opt.p10), opt.lossProb.toFixed(1), opt.abandonRate], [88982, -41594, "22.7", "12.0"]);
+});
+
+test("descomposición del Stage-Gate: diferimiento exacto + efecto del abandono, y nula sin Stage-Gate", () => {
+  const d = seeded(2026);
+  assert.equal(simulate(base, d).metrics.breakdown, null);
+  const m = simulate(gate, d).metrics, b = m.breakdown;
+  let expected = 0;
+  for (let s = 0; s < N_SCENARIOS; s++) {
+    const capex = Math.min(5e6, Math.max(90000, 250000 + 42000 * d.zCapex[s]));
+    expected += Math.max(0, capex - 90000) * (1 - 1 / 1.10);
+  }
+  assert.ok(Math.abs((b.meanDefer - b.meanPlain) - expected / N_SCENARIOS) < 1e-6, "el diferimiento vale t2·(1−1/d)");
+  assert.ok(Math.abs(b.meanGate - m.meanNpv) < 1e-6);
+  assert.ok(Math.abs(b.meanDefer - b.meanPlain - 14578) < 1 && b.lossDefer < b.lossPlain);
+  assert.ok(b.lossGate > b.lossDefer, "con la regla μ−σ el abandono sube P(VAN<0) respecto a solo diferir");
 });

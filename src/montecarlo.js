@@ -22,7 +22,9 @@ export const DEFAULT_PARAMS = Object.freeze({
   capexMean: 250000, capexStd: 42000,
   cf1Mean: 85000, cf1Std: 26000,
   gMean: 0.12, gStd: 0.08,
-  wacc: 0.10, stageGate: false
+  wacc: 0.10, stageGate: false,
+  gateK: 1,            // umbral de abandono: CF1 < μ − k·σ  (regla «fixed»)
+  gateRule: "fixed"    // "fixed" (μ − kσ) | "optimal" (continuar sii el VAN esperado de seguir supera el 2.º tramo)
 });
 
 export function clamp(v, min, max) {
@@ -70,19 +72,39 @@ export function mulberry32(seed) {
   };
 }
 
+const S = new Float64Array(3);   // muestra [CAPEX, CF1, g] ya recortada (sin reserva por llamada)
+
+/**
+ * Umbral de CF1 por debajo del cual el Stage-Gate abandona, dado el 2.º tramo `t2` (€).
+ * - "fixed":   μ_CF1 − k·σ_CF1 (k = p.gateK, por defecto 1).
+ * - "optimal": solo se observa CF1 (g sigue siendo incierto). Seguir vale, en el año 1,
+ *   −t2/d + CF1·A, con A = E[(1+g)]/d² + E[(1+g)²]/d³ + E[(1+g)³]/d⁴ (momentos de la normal
+ *   sin recortar), así que se continúa sii CF1 > t2 / (d·A). Es la regla que maximiza el VAN
+ *   esperado entre las reglas «umbral sobre CF1»; ignora el recorte de g (aproximación).
+ */
+export function gateThreshold(p, t2) {
+  if (p.gateRule !== "optimal") return p.cf1Mean - (p.gateK ?? 1) * p.cf1Std;
+  const d = 1 + p.wacc, m = 1 + p.gMean, v = p.gStd * p.gStd;
+  const A = m / d ** 2 + (m * m + v) / d ** 3 + (m ** 3 + 3 * m * v) / d ** 4;
+  return A > 0 ? t2 / (d * A) : Infinity;
+}
+
 /**
  * Flujos [CF0..CF4] de un escenario, escritos en `out` (Float64Array(5)).
+ * `variant` (solo para descomponer el efecto del Stage-Gate; por defecto según p.stageGate):
+ *   -1 sin Stage-Gate (CAPEX mín. 10.000)    0 sin Stage-Gate, mismo CAPEX mín. 90.000 que con Stage-Gate
+ *    1 solo diferir el 2.º tramo al año 1, sin abandono    2 Stage-Gate completo (con regla de abandono)
  * Devuelve true si el Stage-Gate abandona el proyecto tras el año 1.
- * Stage-Gate: CF0 = -90.000 (o el CAPEX si es menor); en el año 1, si CF1 < μ − σ se abandona
+ * Stage-Gate: CF0 = -90.000 (o el CAPEX si es menor); en el año 1, si CF1 < umbral se abandona
  * (CF2..CF4 = 0 y no se paga el 2.º tramo); si no, el 2.º tramo (CAPEX − 90.000) se paga en el año 1.
  */
-export function scenarioFlows(p, zCapex, zCf1, zGrowth, out) {
+export function scenarioFlows(p, zCapex, zCf1, zGrowth, out, variant = p.stageGate ? 2 : -1) {
   const b = SAMPLE_BOUNDS;
-  const gate = !!p.stageGate;
-  const capex = clamp(p.capexMean + p.capexStd * zCapex, gate ? TRANCHE_1 : b.capexMin, b.capexMax);
-  const cf1 = clamp(p.cf1Mean + p.cf1Std * zCf1, b.cf1Min, b.cf1Max);
-  const g = clamp(p.gMean + p.gStd * zGrowth, b.gMin, b.gMax);
-  if (!gate) {
+  S[0] = clamp(p.capexMean + p.capexStd * zCapex, variant === -1 ? b.capexMin : TRANCHE_1, b.capexMax);
+  S[1] = clamp(p.cf1Mean + p.cf1Std * zCf1, b.cf1Min, b.cf1Max);
+  S[2] = clamp(p.gMean + p.gStd * zGrowth, b.gMin, b.gMax);
+  const capex = S[0], cf1 = S[1], g = S[2];
+  if (variant <= 0) {
     out[0] = -capex; out[1] = cf1;
     out[2] = cf1 * (1 + g); out[3] = out[2] * (1 + g); out[4] = out[3] * (1 + g);
     return false;
@@ -90,7 +112,7 @@ export function scenarioFlows(p, zCapex, zCf1, zGrowth, out) {
   const t1 = Math.min(TRANCHE_1, capex);
   const t2 = Math.max(0, capex - t1);
   out[0] = -t1;
-  if (cf1 < p.cf1Mean - p.cf1Std) {
+  if (variant === 2 && cf1 < gateThreshold(p, t2)) {
     out[1] = cf1; out[2] = 0; out[3] = 0; out[4] = 0;
     return true;
   }
@@ -193,6 +215,9 @@ export function simulate(params, draws, { irrStride = 10 } = {}) {
   const npv = new Float64Array(n);
   const sums = [0, 0, 0, 0, 0];
   let lossCount = 0, abandonCount = 0;
+  const gate = !!params.stageGate;
+  const g2 = new Float64Array(5);
+  let sumPlain = 0, sumDefer = 0, lossPlain = 0, lossDefer = 0;
 
   for (let s = 0; s < n; s++) {
     const ab = scenarioFlows(params, draws.zCapex[s], draws.zCf1[s], draws.zGrowth[s], f);
@@ -202,6 +227,14 @@ export function simulate(params, draws, { irrStride = 10 } = {}) {
     const v = npvFromFlows(f, params.wacc);
     npv[s] = v;
     if (v < 0) lossCount++;
+    if (gate) {                          // descomposición: mismo CAPEX, sin / con diferimiento / con abandono
+      scenarioFlows(params, draws.zCapex[s], draws.zCf1[s], draws.zGrowth[s], g2, 0);
+      const v0 = npvFromFlows(g2, params.wacc);
+      sumPlain += v0; if (v0 < 0) lossPlain++;
+      scenarioFlows(params, draws.zCapex[s], draws.zCf1[s], draws.zGrowth[s], g2, 1);
+      const v1 = npvFromFlows(g2, params.wacc);
+      sumDefer += v1; if (v1 < 0) lossDefer++;
+    }
   }
 
   const sorted = Float64Array.from(npv).sort();   // Float64Array.sort() ordena numéricamente
@@ -229,7 +262,11 @@ export function simulate(params, draws, { irrStride = 10 } = {}) {
     lowBound: hist.lowBound, highBound: hist.highBound,
     lossCount, lossProb: (lossCount / n) * 100,
     abandonRate: ((abandonCount / n) * 100).toFixed(1),
-    sgThreshold: params.cf1Mean - params.cf1Std,
+    sgThreshold: gateThreshold(params, Math.max(0, params.capexMean - TRANCHE_1)),
+    breakdown: gate ? {
+      meanPlain: sumPlain / n, meanDefer: sumDefer / n, meanGate: npv.reduce((a, v) => a + v, 0) / n,
+      lossPlain: (lossPlain / n) * 100, lossDefer: (lossDefer / n) * 100, lossGate: (lossCount / n) * 100
+    } : null,
     detFlows: Array.from(det),
     meanFlows: sums.map((x) => x / n)
   };

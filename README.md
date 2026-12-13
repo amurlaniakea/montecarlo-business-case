@@ -39,18 +39,22 @@ Simulador de Monte Carlo (10.000 escenarios, cero dependencias) que estima la di
 
 **Stage-Gate (90k + 160k €), tal como está implementado**
 - Se desembolsan 90.000 € en el año 0 (o todo el CAPEX si es menor). Con Stage-Gate el CAPEX simulado no baja de 90.000 €.
-- En el año 1, si $\text{CF}_1 < \mu_{\text{CF1}}-\sigma_{\text{CF1}}$, se **abandona**: no se paga el 2.º tramo y $\text{CF}_2=\text{CF}_3=\text{CF}_4=0$. Si no, el 2.º tramo (CAPEX − 90.000 €, es decir ≈160.000 € con el CAPEX medio) se paga **en el año 1**.
-- Es una regla fija (umbral μ − σ), no una opción óptima: no compara el valor de continuar con el de abandonar.
+- En el año 1 se observa $\text{CF}_1$ (el crecimiento $g$ sigue siendo incierto). Si $\text{CF}_1$ queda por debajo del umbral, se **abandona**: no se paga el 2.º tramo (CAPEX − 90.000 €, ≈160.000 € con el CAPEX medio) y $\text{CF}_2=\text{CF}_3=\text{CF}_4=0$. Si no, el 2.º tramo se paga **en el año 1**.
+- **Regla de abandono** (selector en la interfaz):
+  - *Umbral fijo* (por defecto): $\text{CF}_1 < \mu_{\text{CF1}}-k\,\sigma_{\text{CF1}}$, con $k=1$ ajustable de 0 a 3.
+  - *Óptima*: se continúa solo si el VAN esperado de seguir supera el pago del 2.º tramo, es decir $\text{CF}_1 > t_2\,/\,(d\,A)$, con $d=1+\text{WACC}$ y $A=\frac{E[1+g]}{d^2}+\frac{E[(1+g)^2]}{d^3}+\frac{E[(1+g)^3]}{d^4}$ (momentos de la normal sin recortar, una aproximación). Con los parámetros por defecto el umbral es ≈51.088 €, más bajo que el 59.000 € de μ − σ.
+- La interfaz muestra la descomposición del valor del Stage-Gate: diferimiento del 2.º tramo + efecto de la regla de abandono, y cómo cambia P(VAN < 0).
 
-**Cómo leer el efecto del Stage-Gate (importante).** Con los parámetros por defecto y una semilla fija (2026), los resultados fueron:
+**Cómo leer el efecto del Stage-Gate (importante).** Parámetros por defecto, semilla 2026:
 
-| | VAN medio | P10 | P(VAN < 0) |
+| | VAN medio | P(VAN < 0) | Abandono |
 |---|---|---|---|
-| Sin Stage-Gate | 69.387 € | −70.817 € | 27,2 % |
-| Solo diferir el 2.º tramo al año 1 (sin abandono) | 83.965 € | −54.556 € | 22,4 % |
-| Stage-Gate completo (abandona el 15,6 %) | 86.419 € | −45.775 € | 24,7 % |
+| Sin Stage-Gate | 69.387 € | 27,2 % | — |
+| Solo diferir el 2.º tramo al año 1 (sin abandono) | 83.965 € | 22,4 % | — |
+| Stage-Gate, umbral fijo μ − σ | 86.419 € | 24,7 % | 15,6 % |
+| Stage-Gate, regla óptima | 88.982 € | 22,7 % | 12,0 % |
 
-La mayor parte de la mejora del VAN medio viene de **pagar 160.000 € un año más tarde** (≈14.545 € por descuento), no de la opción de abandono. La regla de abandono mejora la cola adversa (P10), pero **no reduce** P(VAN < 0): los escenarios justo por debajo del umbral pasan a ser pérdida segura. Son cifras ilustrativas de una ejecución concreta; cambian con los parámetros y la semilla.
+La mayor parte de la mejora del VAN medio viene de **pagar 160.000 € un año más tarde** (≈14.578 € de media), no de la opción de abandono. El umbral fijo μ − σ abandona de más: mejora el P10 (−45.775 € frente a −70.817 € sin Stage-Gate) pero **sube** P(VAN < 0) respecto a solo diferir, porque los escenarios justo por debajo del umbral pasan a ser pérdida segura. La regla óptima añade ≈2.560 € de VAN medio sobre μ − σ, abandona menos y mejora el P10 (−41.594 €). Son cifras ilustrativas de una ejecución concreta; cambian con los parámetros y la semilla.
 
 **Límites conocidos**
 - La TIR mediana de pantalla se calcula sobre 1.000 escenarios (uno de cada diez); el CSV calcula la de los 10.000.
@@ -65,8 +69,8 @@ Simulateur Monte Carlo (10 000 scénarios, zéro dépendance) qui estime la dist
 
 - **KPI :** VAN déterministe, P10 / P50 / P90, P(VAN < 0), TRI de base et médian, tableau des flux, histogramme interactif.
 - **Export CSV (10k) :** flux CF0–CF4, VAN, TRI et abandon de chacun des 10 000 scénarios.
-- **Stage-Gate (90k + 160k €) :** 90 000 € engagés à l'année 0 ; à l'année 1, si $\text{CF}_1 < \mu_{\text{CF1}}-\sigma_{\text{CF1}}$, le projet est abandonné (2ᵉ tranche non payée, $\text{CF}_2=\text{CF}_3=\text{CF}_4=0$) ; sinon la 2ᵉ tranche (CAPEX − 90 000 €) est payée à l'année 1. C'est une règle fixe, pas une option optimale.
-- **À retenir :** avec les paramètres par défaut, l'essentiel du gain de VAN moyenne vient du **report de 160 000 € d'un an**, pas de l'abandon ; l'abandon améliore le P10 mais ne réduit pas P(VAN < 0) (tableau dans la section espagnole, graine 2026).
+- **Stage-Gate (90k + 160k €) :** 90 000 € engagés à l'année 0 ; à l'année 1, si $\text{CF}_1$ est sous le seuil, le projet est abandonné (2ᵉ tranche non payée, $\text{CF}_2=\text{CF}_3=\text{CF}_4=0$) ; sinon la 2ᵉ tranche (CAPEX − 90 000 €) est payée à l'année 1. Règle au choix : seuil fixe $\mu-k\sigma$ ($k=1$ par défaut, réglable) ou règle **optimale** (continuer seulement si la VAN espérée de la suite dépasse la 2ᵉ tranche ; seuil ≈ 51 088 € par défaut).
+- **À retenir :** avec les paramètres par défaut, l'essentiel du gain de VAN moyenne vient du **report de 160 000 € d'un an**, pas de l'abandon. Le seuil fixe μ − σ abandonne trop (il améliore le P10 mais augmente P(VAN < 0) par rapport au simple report) ; la règle optimale fait mieux (tableau dans la section espagnole, graine 2026). L'interface affiche cette décomposition.
 - **Limites :** CAPEX, $\text{CF}_1$ et $g$ indépendants ; pas de valeur terminale ni d'impôts ; TRI médian affiché sur 1 000 scénarios (un sur dix), le CSV calcule les 10 000 ; le TRI vaut « N/A » sans changement de signe dans [−98 %, 500 %].
 - **Mesuré :** ≈ 2 ms pour 10 000 scénarios (médiane de 300 exécutions, Node 22 ; dépend de l'appareil).
 
@@ -76,8 +80,8 @@ Monte Carlo simulator (10,000 scenarios, zero dependencies) that estimates the d
 
 - **KPIs:** deterministic NPV, P10 / P50 / P90, P(NPV < 0), base and median IRR, cash-flow table, interactive histogram.
 - **Export CSV (10k):** CF0–CF4, NPV, IRR and abandonment flag for each of the 10,000 scenarios.
-- **Stage-Gate (90k + 160k €):** €90,000 committed at year 0; at year 1, if $\text{CF}_1 < \mu_{\text{CF1}}-\sigma_{\text{CF1}}$ the project is abandoned (2nd tranche not paid, $\text{CF}_2=\text{CF}_3=\text{CF}_4=0$); otherwise the 2nd tranche (CAPEX − €90,000) is paid at year 1. It is a fixed rule, not an optimal-exercise option.
-- **Read this carefully:** with default parameters most of the mean-NPV gain comes from **paying €160,000 one year later**, not from abandonment; abandonment improves P10 but does not reduce P(NPV < 0) (table in the Spanish section, seed 2026).
+- **Stage-Gate (90k + 160k €):** €90,000 committed at year 0; at year 1, if $\text{CF}_1$ is below the threshold the project is abandoned (2nd tranche not paid, $\text{CF}_2=\text{CF}_3=\text{CF}_4=0$); otherwise the 2nd tranche (CAPEX − €90,000) is paid at year 1. Choose the rule: fixed threshold $\mu-k\sigma$ ($k=1$ by default, adjustable) or **optimal** (continue only if the expected NPV of continuing exceeds the 2nd tranche; threshold ≈ €51,088 by default).
+- **Read this carefully:** with default parameters most of the mean-NPV gain comes from **paying €160,000 one year later**, not from abandonment. The fixed μ − σ threshold abandons too often (better P10, but higher P(NPV < 0) than deferral alone); the optimal rule does better (table in the Spanish section, seed 2026). The interface shows this decomposition.
 - **Limits:** CAPEX, $\text{CF}_1$ and $g$ are independent; no terminal value or taxes; the on-screen median IRR uses 1,000 scenarios (every tenth), the CSV computes all 10,000; IRR is “N/A” when there is no sign change in [−98%, 500%].
 - **Measured:** ≈2 ms per 10,000-scenario run (median of 300 runs, Node 22; device-dependent).
 

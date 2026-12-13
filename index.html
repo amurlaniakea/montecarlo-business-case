@@ -436,6 +436,29 @@
       font-weight: 600;
     }
 
+    .sg-breakdown {
+      margin-top: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .sg-controls {
+      margin-top: 0.75rem;
+    }
+
+    .sg-controls select {
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      padding: 0.2rem 0.4rem;
+      max-width: 100%;
+    }
+
     .action-row {
       display: grid;
       grid-template-columns: 1fr auto;
@@ -915,6 +938,28 @@
             Opción real de abandono: compromete 90.000 € en Año 0. Si CF₁ &lt; (μ₁ − σ₁), se detiene el proyecto tras Año 1 ahorrando el tramo restante de CAPEX.
           </p>
           <div class="stage-gate-stat" id="stageGateStat">—</div>
+          <div class="sg-breakdown" id="sgBreakdown"></div>
+          <div class="sg-controls" id="sgControls" hidden>
+            <div class="param-row">
+              <div class="param-label-line">
+                <label for="gateRuleSelect" data-i18n="sgRuleLabel">Regla de abandono</label>
+                <select id="gateRuleSelect">
+                  <option value="fixed" data-i18n="sgRuleFixed">Umbral fijo μ − k·σ</option>
+                  <option value="optimal" data-i18n="sgRuleOptimal">Óptima (VAN esperado)</option>
+                </select>
+              </div>
+            </div>
+            <div class="param-row" id="gateKRow">
+              <div class="param-label-line">
+                <label for="gateKNum" data-i18n="sgKLabel">Umbral k</label>
+                <div class="num-input-wrap">
+                  <input type="number" id="gateKNum" value="1" min="0" max="3" step="0.1" />
+                  <span class="num-unit">σ</span>
+                </div>
+              </div>
+              <input type="range" id="gateKRange" value="1" min="0" max="3" step="0.1" />
+            </div>
+          </div>
         </div>
 
         <div class="action-row">
@@ -1082,12 +1127,18 @@
           stdLabel: "Desvío estándar (σ)",
           waccLabel: "Coste de Capital (WACC)",
           stageGateTitle: "Activar Stage-Gate (90k + 160k €)",
-          stageGateDesc: "Opción real de abandono: compromete 90.000 € en Año 0. Si CF₁ < (μ₁ − σ₁), se detiene el proyecto tras Año 1 ahorrando el tramo restante de CAPEX.",
+          stageGateDesc: "Opción real de abandono: compromete 90.000 € en Año 0. Si CF₁ < umbral (por defecto μ₁ − σ₁), se detiene el proyecto tras Año 1 y no se paga el tramo restante de CAPEX; si no, ese tramo se paga en el Año 1.",
           sgInactive: "Modo estándar: 100% del CAPEX comprometido en Año 0.",
           sgActiveFmt: (rate, thr) => `Abandono activado en ${rate}% de escenarios (umbral CF₁ < ${thr})`,
           rerollBtn: "Nueva Simulación (10.000)",
           resetBtn: "Reset",
           exportCsvBtn: "Exportar CSV (10k)",
+          sgRuleLabel: "Regla de abandono",
+          sgRuleFixed: "Umbral fijo μ − k·σ",
+          sgRuleOptimal: "Óptima (VAN esperado)",
+          sgKLabel: "Umbral k",
+          sgActiveOptFmt: (rate, thr) => `Regla óptima: abandono en ${rate}% de escenarios (CF₁ < ${thr} con el CAPEX medio)`,
+          sgBreakdownFmt: (total, defer, aband, lp, ld, lg) => `Valor del Stage-Gate: ${total} = diferir el 2.º tramo ${defer} + regla de abandono ${aband}. P(VAN<0): ${lp} sin Stage-Gate → ${ld} solo diferir → ${lg} con abandono.`,
           resultsTitle: "2. Resultados Financieros y Distribución de Riesgo",
           kpiBase: "VAN Determinista (Base)",
           kpiP10: "VAN P10 (Adverso)",
@@ -1136,12 +1187,18 @@
           stdLabel: "Écart-type (σ)",
           waccLabel: "Coût du Capital (WACC)",
           stageGateTitle: "Activer Stage-Gate (90k + 160k €)",
-          stageGateDesc: "Option réelle d'abandon : engage 90 000 € à l'Année 0. Si CF₁ < (μ₁ − σ₁), le projet s'arrête après l'Année 1 en économisant la tranche restante du CAPEX.",
+          stageGateDesc: "Option réelle d'abandon : engage 90 000 € à l'Année 0. Si CF₁ < seuil (par défaut μ₁ − σ₁), le projet s'arrête après l'Année 1 sans payer la tranche restante du CAPEX ; sinon cette tranche est payée à l'Année 1.",
           sgInactive: "Mode standard : 100 % du CAPEX engagé à l'Année 0.",
           sgActiveFmt: (rate, thr) => `Abandon déclenché dans ${rate} % des scénarios (seuil CF₁ < ${thr})`,
           rerollBtn: "Nouvelle Simulation (10 000)",
           resetBtn: "Réinitialiser",
           exportCsvBtn: "Exporter CSV (10k)",
+          sgRuleLabel: "Règle d'abandon",
+          sgRuleFixed: "Seuil fixe μ − k·σ",
+          sgRuleOptimal: "Optimale (VAN espérée)",
+          sgKLabel: "Seuil k",
+          sgActiveOptFmt: (rate, thr) => `Règle optimale : abandon dans ${rate} % des scénarios (CF₁ < ${thr} avec le CAPEX moyen)`,
+          sgBreakdownFmt: (total, defer, aband, lp, ld, lg) => `Valeur du Stage-Gate : ${total} = report de la 2ᵉ tranche ${defer} + règle d'abandon ${aband}. P(VAN<0) : ${lp} sans Stage-Gate → ${ld} report seul → ${lg} avec abandon.`,
           resultsTitle: "2. Résultats Financiers et Distribution du Risque",
           kpiBase: "VAN Déterministe (Base)",
           kpiP10: "VAN P10 (Défavorable)",
@@ -1190,12 +1247,18 @@
           stdLabel: "Std. Deviation (σ)",
           waccLabel: "Cost of Capital (WACC)",
           stageGateTitle: "Enable Stage-Gate (90k + 160k €)",
-          stageGateDesc: "Abandonment real option: commits €90,000 at Year 0. If CF₁ < (μ₁ − σ₁), the project halts after Year 1, saving the remaining CAPEX tranche.",
+          stageGateDesc: "Abandonment real option: commits €90,000 at Year 0. If CF₁ < threshold (default μ₁ − σ₁), the project halts after Year 1 and the remaining CAPEX tranche is not paid; otherwise that tranche is paid at Year 1.",
           sgInactive: "Standard mode: 100% of CAPEX committed upfront at Year 0.",
           sgActiveFmt: (rate, thr) => `Abandonment triggered in ${rate}% of scenarios (CF₁ < ${thr})`,
           rerollBtn: "Re-run Simulation (10,000)",
           resetBtn: "Reset",
           exportCsvBtn: "Export CSV (10k)",
+          sgRuleLabel: "Abandonment rule",
+          sgRuleFixed: "Fixed threshold μ − k·σ",
+          sgRuleOptimal: "Optimal (expected NPV)",
+          sgKLabel: "Threshold k",
+          sgActiveOptFmt: (rate, thr) => `Optimal rule: abandonment in ${rate}% of scenarios (CF₁ < ${thr} at mean CAPEX)`,
+          sgBreakdownFmt: (total, defer, aband, lp, ld, lg) => `Stage-Gate value: ${total} = deferring the 2nd tranche ${defer} + abandonment rule ${aband}. P(NPV<0): ${lp} without Stage-Gate → ${ld} deferral only → ${lg} with abandonment.`,
           resultsTitle: "2. Financial Metrics & Risk Distribution",
           kpiBase: "Deterministic NPV (Base)",
           kpiP10: "NPV P10 (Downside)",
@@ -1246,6 +1309,8 @@
         gStd: 0.08,
         wacc: 0.10,
         stageGate: false,
+        gateK: 1,
+        gateRule: "fixed",
         lastMetrics: null,
         bins: [],
         hoverBinIndex: -1
@@ -1265,8 +1330,8 @@
 
       function runSimulation() {
         const t0 = performance.now();
-        const { capexMean, capexStd, cf1Mean, cf1Std, gMean, gStd, wacc, stageGate } = state;
-        const run = simulate({ capexMean, capexStd, cf1Mean, cf1Std, gMean, gStd, wacc, stageGate }, draws);
+        const { capexMean, capexStd, cf1Mean, cf1Std, gMean, gStd, wacc, stageGate, gateK, gateRule } = state;
+        const run = simulate({ capexMean, capexStd, cf1Mean, cf1Std, gMean, gStd, wacc, stageGate, gateK, gateRule }, draws);
         run.metrics.elapsedMs = performance.now() - t0;
         lastRun = run;
         state.bins = run.bins;
@@ -1326,9 +1391,23 @@
           `${dict.baseIrrFmt(formatPct(m.baseIrr))}  |  ${dict.p50IrrFmt(formatPct(m.medianIrr))}`;
 
         const sgStat = document.getElementById("stageGateStat");
-        sgStat.textContent = state.stageGate
-          ? dict.sgActiveFmt(m.abandonRate, formatCurrency(m.sgThreshold))
-          : dict.sgInactive;
+        sgStat.textContent = !state.stageGate
+          ? dict.sgInactive
+          : (state.gateRule === "optimal"
+            ? dict.sgActiveOptFmt(m.abandonRate, formatCurrency(m.sgThreshold))
+            : dict.sgActiveFmt(m.abandonRate, formatCurrency(m.sgThreshold)));
+
+        const bdEl = document.getElementById("sgBreakdown");
+        if (state.stageGate && m.breakdown) {
+          const b = m.breakdown;
+          const signed = (v) => `${v >= 0 ? "+" : "−"}${formatCurrency(Math.abs(v))}`;
+          bdEl.textContent = dict.sgBreakdownFmt(
+            signed(b.meanGate - b.meanPlain), signed(b.meanDefer - b.meanPlain), signed(b.meanGate - b.meanDefer),
+            formatPct(b.lossPlain / 100), formatPct(b.lossDefer / 100), formatPct(b.lossGate / 100)
+          );
+        } else {
+          bdEl.textContent = "";
+        }
 
         // Cash flow trajectory table
         const tbody = document.getElementById("cfTableBody");
@@ -1549,8 +1628,25 @@
       bindParamPair("gStdRange", "gStdNum", "gStd", 0.01);
       bindParamPair("waccRange", "waccNum", "wacc", 0.01);
 
+      function syncGateControls() {
+        document.getElementById("sgControls").hidden = !state.stageGate;
+        const row = document.getElementById("gateKRow");
+        const fixed = state.gateRule === "fixed";
+        row.style.opacity = fixed ? "1" : "0.4";
+        row.style.pointerEvents = fixed ? "" : "none";
+      }
+
+      bindParamPair("gateKRange", "gateKNum", "gateK", 1);
+
+      document.getElementById("gateRuleSelect").addEventListener("change", (e) => {
+        state.gateRule = e.target.value === "optimal" ? "optimal" : "fixed";
+        syncGateControls();
+        runSimulation();
+      });
+
       document.getElementById("stageGateToggle").addEventListener("change", (e) => {
         state.stageGate = e.target.checked;
+        syncGateControls();
         runSimulation();
       });
 
@@ -1597,6 +1693,11 @@
         state.wacc = defaults.wacc[1];
         state.stageGate = false;
         document.getElementById("stageGateToggle").checked = false;
+        state.gateK = 1;
+        state.gateRule = "fixed";
+        document.getElementById("gateKRange").value = document.getElementById("gateKNum").value = 1;
+        document.getElementById("gateRuleSelect").value = "fixed";
+        syncGateControls();
 
         generateBoxMullerNormals();
         runSimulation();

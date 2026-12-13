@@ -41,3 +41,14 @@ test("Stage-Gate (90k + 160k) caps deep downside and tail clipping bounds extrem
   const extremeHigh = computeScenarioNPV({ ...base, stageGate: false }, 50, 50, 50);
   assert.ok(Number.isFinite(extremeLow) && Number.isFinite(extremeHigh) && extremeHigh > extremeLow);
 });
+
+test("IRR handles negative intermediate cash flows and converges NPV to zero", () => {
+  const npvAt = (cfs, r) => cfs.reduce((acc, cf, t) => acc + cf / ((1 + r) ** t), 0);
+  const mixedFlows = [-250000, -15000, 120000, 150000, 180000];
+  const irrMixed = computeIRR(mixedFlows);
+  assert.ok(Number.isFinite(irrMixed) && irrMixed > 0);
+  assert.ok(Math.abs(npvAt(mixedFlows, irrMixed)) < 1e-4, `NPV at IRR not zero: ${npvAt(mixedFlows, irrMixed)}`);
+  const distressFlows = [-250000, 10000, 15000, 20000, 25000];
+  const irrDistress = computeIRR(distressFlows);
+  assert.ok(irrDistress < 0 && Math.abs(npvAt(distressFlows, irrDistress)) < 1e-4);
+});

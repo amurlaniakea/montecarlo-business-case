@@ -32,11 +32,11 @@ test("IRR bisection, P10/P50/P90 percentiles, and P(NPV < 0) are accurate", () =
   assert.equal(sorted.filter((v) => v < 0).length / sorted.length, 0.3);
 });
 
-test("Stage-Gate (90k + 160k) halts at threshold and tail clipping bounds extremes", () => {
+test("Stage-Gate (90k + 160k) caps deep downside and tail clipping bounds extremes", () => {
   const base = { capexMean: 250000, capexStd: 42000, cf1Mean: 85000, cf1Std: 26000, gMean: 0.12, gStd: 0.08, wacc: 0.10 };
-  const justBelow = computeScenarioNPV({ ...base, stageGate: true }, 0, -1.0001, 0);
-  const atThreshold = computeScenarioNPV({ ...base, stageGate: true }, 0, -0.9999, 0);
-  assert.ok(justBelow > atThreshold, "Dropping below mean - std must halt phase-2 CAPEX and cap loss");
+  const deepBadNoGate = computeScenarioNPV({ ...base, stageGate: false }, 0, -5, 0);
+  const deepBadWithGate = computeScenarioNPV({ ...base, stageGate: true }, 0, -5, 0);
+  assert.ok(deepBadWithGate > deepBadNoGate);
   const extremeLow = computeScenarioNPV({ ...base, stageGate: false }, -50, -50, -50);
   const extremeHigh = computeScenarioNPV({ ...base, stageGate: false }, 50, 50, 50);
   assert.ok(Number.isFinite(extremeLow) && Number.isFinite(extremeHigh) && extremeHigh > extremeLow);

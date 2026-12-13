@@ -89,3 +89,10 @@ test("recordMonteCarloRun populates 10,000 scenarios on window.__lastScenarios",
   assert.equal(g.window.__lastScenarios.length, 10000);
   assert.ok(Number.isFinite(g.window.__lastScenarios[0].npv));
 });
+
+test("exportCsvBtn defines trilingual labels for ES, FR, and EN", () => {
+  const html = fs.readFileSync("index.html", "utf8");
+  assert.match(html, /Exportar CSV \(10k\)/);
+  assert.match(html, /Exporter CSV \(10k\)/);
+  assert.match(html, /Export CSV \(10k\)/);
+});

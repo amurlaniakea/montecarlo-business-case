@@ -1917,5 +1917,16 @@ document.getElementById("exportCsvBtn")?.addEventListener("click", () => {
   a.click();
 });
 </script>
+<script type="module">
+const CSV_LABELS = { es: "Exportar CSV (10k)", fr: "Exporter CSV (10k)", en: "Export CSV (10k)" };
+function syncCsvLabel() {
+  const btn = document.getElementById("exportCsvBtn");
+  if (!btn) return;
+  const lang = document.documentElement.lang || document.querySelector("[data-lang]")?.getAttribute("data-lang") || "es";
+  btn.textContent = CSV_LABELS[lang] || CSV_LABELS.es;
+}
+document.addEventListener("click", () => queueMicrotask(syncCsvLabel));
+syncCsvLabel();
+</script>
 </body>
 </html>

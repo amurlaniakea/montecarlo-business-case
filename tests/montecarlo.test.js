@@ -2,22 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { boxMullerPair, computeScenarioNPV } from "../src/montecarlo.js";
-
-function computeIRR(cashFlows, low = -0.9, high = 5.0, iters = 80) {
-  const npvAt = (r) => cashFlows.reduce((acc, cf, t) => acc + cf / ((1 + r) ** t), 0);
-  let lo = low, hi = high;
-  for (let i = 0; i < iters; i++) {
-    const mid = (lo + hi) / 2;
-    if (npvAt(mid) > 0) lo = mid; else hi = mid;
-  }
-  return (lo + hi) / 2;
-}
-function percentile(sortedValues, p) {
-  const idx = (sortedValues.length - 1) * p;
-  const lo = Math.floor(idx), hi = Math.ceil(idx);
-  return lo === hi ? sortedValues[lo] : sortedValues[lo] + (sortedValues[hi] - sortedValues[lo]) * (idx - lo);
-}
+import { boxMullerPair, computeScenarioNPV, computeIRR, percentile } from "../src/montecarlo.js";
 
 test("SPDX headers, trilingual support, and author signature exist", () => {
   const html = fs.readFileSync("index.html", "utf8");

@@ -24,3 +24,17 @@ export function computeScenarioNPV(params, zCapex, zCf1, zGrowth) {
   const cf2 = cf1 * (1 + g), cf3 = cf2 * (1 + g), cf4 = cf3 * (1 + g);
   return -t1 + (cf1 - t2) / d + cf2 / d ** 2 + cf3 / d ** 3 + cf4 / d ** 4;
 }
+export function computeIRR(cashFlows, low = -0.9, high = 5.0, iters = 80) {
+  const npvAt = (r) => cashFlows.reduce((acc, cf, t) => acc + cf / ((1 + r) ** t), 0);
+  let lo = low, hi = high;
+  for (let i = 0; i < iters; i++) {
+    const mid = (lo + hi) / 2;
+    if (npvAt(mid) > 0) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+export function percentile(sortedValues, p) {
+  const idx = (sortedValues.length - 1) * p;
+  const lo = Math.floor(idx), hi = Math.ceil(idx);
+  return lo === hi ? sortedValues[lo] : sortedValues[lo] + (sortedValues[hi] - sortedValues[lo]) * (idx - lo);
+}

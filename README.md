@@ -41,7 +41,7 @@ Simulador de Monte Carlo (10.000 escenarios, cero dependencias) que estima la di
 - Se desembolsan 90.000 € en el año 0 (o todo el CAPEX si es menor). Con Stage-Gate el CAPEX simulado no baja de 90.000 €.
 - En el año 1 se observa $\text{CF}_1$ (el crecimiento $g$ sigue siendo incierto). Si $\text{CF}_1$ queda por debajo del umbral, se **abandona**: no se paga el 2.º tramo (CAPEX − 90.000 €, ≈160.000 € con el CAPEX medio) y $\text{CF}_2=\text{CF}_3=\text{CF}_4=0$. Si no, el 2.º tramo se paga **en el año 1**.
 - **Regla de abandono** (selector en la interfaz):
-  - *Umbral fijo* (por defecto): $\text{CF}_1 < \mu_{\text{CF1}}-k\$, $\sigma_{\text{CF1}}$, con $k=1$ ajustable de 0 a 3.
+  - *Umbral fijo* (por defecto): $\text{CF}_1 < \mu_{\text{CF1}}-k\,\sigma_{\text{CF1}}$, con $k=1$ ajustable de 0 a 3.
   - *Óptima*: se continúa solo si el VAN esperado de seguir supera el pago del 2.º tramo, es decir $\text{CF}_1 > t_2\,/\,(d\,A)$, con $d=1+\text{WACC}$ y $A=\frac{E[1+g]}{d^2}+\frac{E[(1+g)^2]}{d^3}+\frac{E[(1+g)^3]}{d^4}$ (momentos de la normal sin recortar, una aproximación). Con los parámetros por defecto el umbral es ≈51.088 €, más bajo que el 59.000 € de μ − σ.
 - La interfaz muestra la descomposición del valor del Stage-Gate: diferimiento del 2.º tramo + efecto de la regla de abandono, y cómo cambia P(VAN < 0).
 

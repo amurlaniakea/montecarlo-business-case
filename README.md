@@ -115,17 +115,17 @@ Box, G. E. P. & Muller, M. E. (1958), *A Note on the Generation of Random Normal
 
 ## Cómo citar / Citation
 
-Cita la versión que uses (v1.1.0: [10.5281/zenodo.25176420](https://doi.org/10.5281/zenodo.25176420)); el DOI [10.5281/zenodo.25169698](https://doi.org/10.5281/zenodo.25169698) representa todas las versiones y siempre resuelve a la última. GitHub ofrece “Cite this repository” a partir de [`CITATION.cff`](CITATION.cff). · Cite the version you use (v1.1.0 above); the second DOI stands for all versions and always resolves to the latest.
+DOI de concepto (todas las versiones; resuelve siempre a la última): [10.5281/zenodo.25169698](https://doi.org/10.5281/zenodo.25169698). Para fijar una versión concreta, usa su DOI en la [página de Zenodo](https://doi.org/10.5281/zenodo.25169698). GitHub ofrece “Cite this repository” a partir de [`CITATION.cff`](CITATION.cff). · Concept DOI (all versions, always resolves to the latest); pick a specific version's DOI on the Zenodo page to pin it.
 
 ```bibtex
 @software{sordo_martinez_montecarlo_business_case_2026,
   author  = {Sordo Martínez, Pedro},
   title   = {Monte Carlo Business Case Lab (VAN / TIR · NPV / IRR)},
   year    = {2026},
-  version = {1.1.0},
-  doi     = {10.5281/zenodo.25176420},
+  doi     = {10.5281/zenodo.25169698},
   url     = {https://github.com/amurlaniakea/montecarlo-business-case},
-  license = {AGPL-3.0-or-later}
+  license = {AGPL-3.0-or-later},
+  note    = {Todas las versiones / all versions}
 }
 ```
 

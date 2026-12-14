@@ -1,6 +1,6 @@
 {
   "name": "montecarlo-business-case",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Monte Carlo Business Case Lab (VAN/TIR · NPV/IRR): simulador educativo trilingüe, cero dependencias",
   "type": "module",
   "license": "AGPL-3.0-or-later",

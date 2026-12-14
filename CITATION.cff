@@ -1,13 +1,19 @@
 cff-version: 1.2.0
 message: "Si usas este software, cítalo con estos metadatos. / If you use this software, please cite it as below."
 title: "Monte Carlo Business Case Lab (VAN / TIR · NPV / IRR)"
-version: 1.1.0
+type: software
+version: 1.1.1
 date-released: 2026-12-14
-doi: 10.5281/zenodo.25176420
-identifiers:
-  - type: doi
-    value: 10.5281/zenodo.25169698
-    description: "DOI de concepto de Zenodo: representa todas las versiones y resuelve a la última. / Concept DOI: all versions, resolves to the latest."
+doi: 10.5281/zenodo.25169698
+abstract: >-
+  Simulador educativo de Monte Carlo (10.000 escenarios, cero dependencias, interfaz en español, francés e inglés)
+  que estima la distribución del VAN y la TIR de un proyecto a 4 años con muestreo Box-Muller, y compara la decisión
+  con una opción real de abandono Stage-Gate (90.000 € + tramo restante), con umbral fijo ajustable o regla óptima,
+  desglosando el valor del diferimiento y el del abandono. Exporta los 10.000 escenarios a CSV. /
+  Educational Monte Carlo simulator (10,000 scenarios, zero dependencies, Spanish/French/English interface) that
+  estimates the NPV and IRR distribution of a 4-year project using Box-Muller sampling and compares it with a
+  Stage-Gate abandonment real option (fixed adjustable threshold or optimal rule), separating deferral value from
+  abandonment value. Exports all 10,000 scenarios to CSV.
 authors:
   - family-names: "Sordo Martínez"
     given-names: "Pedro"
@@ -20,4 +26,7 @@ keywords:
   - npv
   - irr
   - real-options
+  - stage-gate
+  - box-muller
+  - capital-budgeting
   - education

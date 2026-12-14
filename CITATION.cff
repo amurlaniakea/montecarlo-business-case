@@ -3,6 +3,11 @@ message: "Si usas este software, cítalo con estos metadatos. / If you use this 
 title: "Monte Carlo Business Case Lab (VAN / TIR · NPV / IRR)"
 version: 1.1.0
 date-released: 2026-12-14
+doi: 10.5281/zenodo.25176420
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25169698
+    description: "DOI de concepto de Zenodo: representa todas las versiones y resuelve a la última. / Concept DOI: all versions, resolves to the latest."
 authors:
   - family-names: "Sordo Martínez"
     given-names: "Pedro"

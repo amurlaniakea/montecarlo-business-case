@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/amurlaniakea/montecarlo-business-case/actions/workflows/ci.yml/badge.svg)](https://github.com/amurlaniakea/montecarlo-business-case/actions/workflows/ci.yml)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25169698.svg)](https://doi.org/10.5281/zenodo.25169698)
 
 - **Demo en vivo / Démo / Live demo:** https://amurlaniakea.github.io/montecarlo-business-case/
 - **Autor / Auteur / Author:** Pedro Sordo Martínez (`amurlaniakea`) — <amurlaniakea@gmail.com> · [**MagoPredator** SPAIN](https://dev.to/magopredator)
@@ -21,9 +22,9 @@ Cuatro años, flujos anuales, WACC constante. Four years, annual cash flows, con
 
 $$z_0=\sqrt{-2\ln u_1}\cos(2\pi u_2),\quad z_1=\sqrt{-2\ln u_1}\sin(2\pi u_2),\qquad u_1,u_2\sim\mathcal{U}(0,1)$$
 
-$$\text{CF}_2=\text{CF}_1(1+g),\ \text{CF}_3=\text{CF}_2(1+g),\ \text{CF}_4=\text{CF}_3(1+g)$$
+$$\text{CF}_2=\text{CF}_1(1+g),\quad \text{CF}_3=\text{CF}_2(1+g),\quad \text{CF}_4=\text{CF}_3(1+g)$$
 
-$$\text{VAN}=\sum_{t=0}^{4}\frac{\text{CF}_t}{(1+\text{WACC})^t},\qquad \text{TIR}=r\ \text{ tal que }\ \sum_{t=0}^{4}\frac{\text{CF}_t}{(1+r)^t}=0$$
+$$\text{VAN}=\sum_{t=0}^{4}\frac{\text{CF}_t}{(1+\text{WACC})^t},\qquad \text{TIR}=r\quad \text{tal que}\quad \sum_{t=0}^{4}\frac{\text{CF}_t}{(1+r)^t}=0$$
 
 Las tres normales son **independientes** (CAPEX, $\text{CF}_1$ y $g$ no están correlacionados) y el mismo $g$ se aplica los tres años. Sin valor terminal, impuestos, inflación ni financiación.
 
@@ -41,8 +42,15 @@ Simulador de Monte Carlo (10.000 escenarios, cero dependencias) que estima la di
 - Se desembolsan 90.000 € en el año 0 (o todo el CAPEX si es menor). Con Stage-Gate el CAPEX simulado no baja de 90.000 €.
 - En el año 1 se observa $\text{CF}_1$ (el crecimiento $g$ sigue siendo incierto). Si $\text{CF}_1$ queda por debajo del umbral, se **abandona**: no se paga el 2.º tramo (CAPEX − 90.000 €, ≈160.000 € con el CAPEX medio) y $\text{CF}_2=\text{CF}_3=\text{CF}_4=0$. Si no, el 2.º tramo se paga **en el año 1**.
 - **Regla de abandono** (selector en la interfaz):
-  - *Umbral fijo* (por defecto): $\text{CF}_1 < \mu_{\text{CF1}}-k\,\sigma_{\text{CF1}}$, con $k=1$ ajustable de 0 a 3.
-  - *Óptima*: se continúa solo si el VAN esperado de seguir supera el pago del 2.º tramo, es decir $\text{CF}_1 > t_2\,/\,(d\,A)$, con $d=1+\text{WACC}$ y $A=\frac{E[1+g]}{d^2}+\frac{E[(1+g)^2]}{d^3}+\frac{E[(1+g)^3]}{d^4}$ (momentos de la normal sin recortar, una aproximación). Con los parámetros por defecto el umbral es ≈51.088 €, más bajo que el 59.000 € de μ − σ.
+  - *Umbral fijo* (por defecto): se abandona si CF₁ < μ − k·σ, con k = 1 por defecto y ajustable de 0 a 3.
+  - *Óptima*: se continúa solo si el VAN esperado de seguir supera el pago del 2.º tramo (fórmula debajo). Con los parámetros por defecto el umbral es ≈51.088 €, más bajo que los 59.000 € de μ − σ.
+
+```math
+\text{continuar sii}\quad \text{CF}_1 \gt \frac{t_2}{d\cdot A},\qquad d=1+\text{WACC},\qquad A=\frac{E[1+g]}{d^{2}}+\frac{E[(1+g)^{2}]}{d^{3}}+\frac{E[(1+g)^{3}]}{d^{4}}
+```
+
+Los momentos de $g$ son los de la normal sin recortar (una aproximación).
+
 - La interfaz muestra la descomposición del valor del Stage-Gate: diferimiento del 2.º tramo + efecto de la regla de abandono, y cómo cambia P(VAN < 0).
 
 **Cómo leer el efecto del Stage-Gate (importante).** Parámetros por defecto, semilla 2026:
@@ -107,7 +115,19 @@ Box, G. E. P. & Muller, M. E. (1958), *A Note on the Generation of Random Normal
 
 ## Cómo citar / Citation
 
-Usa [`CITATION.cff`](CITATION.cff) (botón “Cite this repository” de GitHub). Aún no hay DOI. · Use [`CITATION.cff`](CITATION.cff); no DOI yet.
+Cita la versión que uses (v1.1.0: [10.5281/zenodo.25176420](https://doi.org/10.5281/zenodo.25176420)); el DOI [10.5281/zenodo.25169698](https://doi.org/10.5281/zenodo.25169698) representa todas las versiones y siempre resuelve a la última. GitHub ofrece “Cite this repository” a partir de [`CITATION.cff`](CITATION.cff). · Cite the version you use (v1.1.0 above); the second DOI stands for all versions and always resolves to the latest.
+
+```bibtex
+@software{sordo_martinez_montecarlo_business_case_2026,
+  author  = {Sordo Martínez, Pedro},
+  title   = {Monte Carlo Business Case Lab (VAN / TIR · NPV / IRR)},
+  year    = {2026},
+  version = {1.1.0},
+  doi     = {10.5281/zenodo.25176420},
+  url     = {https://github.com/amurlaniakea/montecarlo-business-case},
+  license = {AGPL-3.0-or-later}
+}
+```
 
 ## Licencia / License
 

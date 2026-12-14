@@ -154,7 +154,7 @@ test("rendimiento: 10.000 escenarios en un margen holgado (<250 ms, evita falsos
 
 test("README: modelo, Stage-Gate, límites, uso, cita y firma presentes en los tres idiomas", () => {
   const readme = fs.readFileSync("README.md", "utf8");
-  for (const token of ["Box-Muller", "VAN", "TIR", "NPV", "IRR", "Stage-Gate", "90.000", "CITATION.cff", "https://dev.to/magopredator", "regla óptima", "51.088", "88.982"]) {
+  for (const token of ["Box-Muller", "VAN", "TIR", "NPV", "IRR", "Stage-Gate", "90.000", "CITATION.cff", "https://dev.to/magopredator", "regla óptima", "51.088", "88.982", "10.5281/zenodo.25176420", "10.5281/zenodo.25169698"]) {
     assert.ok(readme.includes(token), `Falta en README.md: ${token}`);
   }
   for (const h of ["## 🇪🇸 Español", "## 🇫🇷 Français", "## 🇬🇧 English"]) assert.ok(readme.includes(h), h);
@@ -209,4 +209,19 @@ test("descomposición del Stage-Gate: diferimiento exacto + efecto del abandono,
   assert.ok(Math.abs(b.meanGate - m.meanNpv) < 1e-6);
   assert.ok(Math.abs(b.meanDefer - b.meanPlain - 14578) < 1 && b.lossDefer < b.lossPlain);
   assert.ok(b.lossGate > b.lossDefer, "con la regla μ−σ el abandono sube P(VAN<0) respecto a solo diferir");
+});
+
+test("CITATION.cff: versión 1.1.0 con su DOI de Zenodo y el DOI de concepto", () => {
+  const cff = fs.readFileSync("CITATION.cff", "utf8");
+  assert.match(cff, /^version: 1\.1\.0$/m);
+  assert.match(cff, /^doi: 10\.5281\/zenodo\.25176420$/m);
+  assert.match(cff, /value: 10\.5281\/zenodo\.25169698/);
+  assert.equal(JSON.parse(fs.readFileSync("package.json", "utf8")).version, "1.1.0");
+});
+
+test("README: ninguna fórmula $…$ lleva < ni > ni \\, (rompen el render de GitHub dentro de listas)", () => {
+  const readme = fs.readFileSync("README.md", "utf8");
+  for (const m of readme.matchAll(/\$[^$\n]+\$/g)) {
+    assert.doesNotMatch(m[0], /[<>]|\\,/, `fórmula problemática: ${m[0]}`);
+  }
 });

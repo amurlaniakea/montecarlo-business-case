@@ -925,6 +925,45 @@
           </div>
         </div>
 
+        <!-- CORRELATIONS (OPTIONAL, CHOLESKY) -->
+        <div class="control-group">
+          <div class="control-group-title">
+            <span data-i18n="corrGroup">Correlaciones (opcional)</span>
+            <span>ρ</span>
+          </div>
+          <div class="param-row">
+            <div class="param-label-line">
+              <label for="rhoCapexCf1Num" data-i18n="corrCapexCf1">CAPEX ↔ CF₁</label>
+              <div class="num-input-wrap">
+                <input type="number" id="rhoCapexCf1Num" value="0" min="-0.9" max="0.9" step="0.05" />
+                <span class="num-unit">ρ</span>
+              </div>
+            </div>
+            <input type="range" id="rhoCapexCf1Range" value="0" min="-0.9" max="0.9" step="0.05" />
+          </div>
+          <div class="param-row">
+            <div class="param-label-line">
+              <label for="rhoCapexGNum" data-i18n="corrCapexG">CAPEX ↔ g</label>
+              <div class="num-input-wrap">
+                <input type="number" id="rhoCapexGNum" value="0" min="-0.9" max="0.9" step="0.05" />
+                <span class="num-unit">ρ</span>
+              </div>
+            </div>
+            <input type="range" id="rhoCapexGRange" value="0" min="-0.9" max="0.9" step="0.05" />
+          </div>
+          <div class="param-row">
+            <div class="param-label-line">
+              <label for="rhoCf1GNum" data-i18n="corrCf1G">CF₁ ↔ g</label>
+              <div class="num-input-wrap">
+                <input type="number" id="rhoCf1GNum" value="0" min="-0.9" max="0.9" step="0.05" />
+                <span class="num-unit">ρ</span>
+              </div>
+            </div>
+            <input type="range" id="rhoCf1GRange" value="0" min="-0.9" max="0.9" step="0.05" />
+          </div>
+          <div class="sg-breakdown" id="corrWarn" data-i18n="corrInvalid" hidden></div>
+        </div>
+
         <!-- STAGE-GATE REAL OPTION -->
         <div class="stage-gate-box">
           <label class="toggle-header" for="stageGateToggle">
@@ -1106,7 +1145,7 @@
        QUANTITATIVE MONTE CARLO ENGINE & INTERACTIVE RENDERER (PURE ES6+)
        ======================================================================== -->
   <script type="module">
-    import { N_SCENARIOS, clamp, createDraws, fillNormals, simulate, scenarioRows, buildScenariosCSV } from "./src/montecarlo.js";
+    import { N_SCENARIOS, clamp, createDraws, fillNormals, simulate, scenarioRows, buildScenariosCSV, isValidCorrelation } from "./src/montecarlo.js";
     (() => {
       "use strict";
 
@@ -1133,6 +1172,11 @@
           rerollBtn: "Nueva Simulación (10.000)",
           resetBtn: "Reset",
           exportCsvBtn: "Exportar CSV (10k)",
+          corrGroup: "Correlaciones (opcional)",
+          corrCapexCf1: "CAPEX ↔ CF₁",
+          corrCapexG: "CAPEX ↔ g",
+          corrCf1G: "CF₁ ↔ g",
+          corrInvalid: "Combinación de correlaciones no válida (la matriz no es definida positiva): se mantiene el último resultado válido.",
           sgRuleLabel: "Regla de abandono",
           sgRuleFixed: "Umbral fijo μ − k·σ",
           sgRuleOptimal: "Óptima (VAN esperado)",
@@ -1193,6 +1237,11 @@
           rerollBtn: "Nouvelle Simulation (10 000)",
           resetBtn: "Réinitialiser",
           exportCsvBtn: "Exporter CSV (10k)",
+          corrGroup: "Corrélations (optionnel)",
+          corrCapexCf1: "CAPEX ↔ CF₁",
+          corrCapexG: "CAPEX ↔ g",
+          corrCf1G: "CF₁ ↔ g",
+          corrInvalid: "Combinaison de corrélations invalide (matrice non définie positive) : le dernier résultat valide est conservé.",
           sgRuleLabel: "Règle d'abandon",
           sgRuleFixed: "Seuil fixe μ − k·σ",
           sgRuleOptimal: "Optimale (VAN espérée)",
@@ -1253,6 +1302,11 @@
           rerollBtn: "Re-run Simulation (10,000)",
           resetBtn: "Reset",
           exportCsvBtn: "Export CSV (10k)",
+          corrGroup: "Correlations (optional)",
+          corrCapexCf1: "CAPEX ↔ CF₁",
+          corrCapexG: "CAPEX ↔ g",
+          corrCf1G: "CF₁ ↔ g",
+          corrInvalid: "Invalid correlation combination (matrix is not positive definite): the last valid result is kept.",
           sgRuleLabel: "Abandonment rule",
           sgRuleFixed: "Fixed threshold μ − k·σ",
           sgRuleOptimal: "Optimal (expected NPV)",
@@ -1311,6 +1365,9 @@
         stageGate: false,
         gateK: 1,
         gateRule: "fixed",
+        rhoCapexCf1: 0,
+        rhoCapexG: 0,
+        rhoCf1G: 0,
         lastMetrics: null,
         bins: [],
         hoverBinIndex: -1
@@ -1329,9 +1386,13 @@
       }
 
       function runSimulation() {
+        const { rhoCapexCf1, rhoCapexG, rhoCf1G } = state;
+        const validCorr = isValidCorrelation(rhoCapexCf1, rhoCapexG, rhoCf1G);
+        document.getElementById("corrWarn").hidden = validCorr;
+        if (!validCorr) return;
         const t0 = performance.now();
         const { capexMean, capexStd, cf1Mean, cf1Std, gMean, gStd, wacc, stageGate, gateK, gateRule } = state;
-        const run = simulate({ capexMean, capexStd, cf1Mean, cf1Std, gMean, gStd, wacc, stageGate, gateK, gateRule }, draws);
+        const run = simulate({ capexMean, capexStd, cf1Mean, cf1Std, gMean, gStd, wacc, stageGate, gateK, gateRule, rhoCapexCf1, rhoCapexG, rhoCf1G }, draws);
         run.metrics.elapsedMs = performance.now() - t0;
         lastRun = run;
         state.bins = run.bins;
@@ -1637,6 +1698,9 @@
       }
 
       bindParamPair("gateKRange", "gateKNum", "gateK", 1);
+      bindParamPair("rhoCapexCf1Range", "rhoCapexCf1Num", "rhoCapexCf1", 1);
+      bindParamPair("rhoCapexGRange", "rhoCapexGNum", "rhoCapexG", 1);
+      bindParamPair("rhoCf1GRange", "rhoCf1GNum", "rhoCf1G", 1);
 
       document.getElementById("gateRuleSelect").addEventListener("change", (e) => {
         state.gateRule = e.target.value === "optimal" ? "optimal" : "fixed";
@@ -1698,6 +1762,10 @@
         document.getElementById("gateKRange").value = document.getElementById("gateKNum").value = 1;
         document.getElementById("gateRuleSelect").value = "fixed";
         syncGateControls();
+        for (const k of ["rhoCapexCf1", "rhoCapexG", "rhoCf1G"]) {
+          state[k] = 0;
+          document.getElementById(k + "Range").value = document.getElementById(k + "Num").value = 0;
+        }
 
         generateBoxMullerNormals();
         runSimulation();

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import {
   N_SCENARIOS, DEFAULT_PARAMS, boxMullerPair, createDraws, fillNormals, mulberry32,
   scenarioFlows, npvFromFlows, computeScenarioNPV, solveIRR, computeIRR, percentile, gateThreshold,
+  choleskyFactor, isValidCorrelation, correlatedShocks, IDENTITY_CHOL, clamp,
   simulate, scenarioRows, buildScenariosCSV
 } from "../src/montecarlo.js";
 
@@ -225,4 +226,83 @@ test("README: ninguna fórmula $…$ lleva < ni > ni \\, (rompen el render de Gi
   for (const m of readme.matchAll(/\$[^$\n]+\$/g)) {
     assert.doesNotMatch(m[0], /[<>]|\\,/, `fórmula problemática: ${m[0]}`);
   }
+});
+
+test("forma de la distribución (con semilla): asimetría≈0, curtosis≈0, colas y pares de Box-Muller independientes", () => {
+  const z = seeded(11).zCapex, n = z.length;
+  const mean = z.reduce((a, x) => a + x, 0) / n;
+  const m2 = z.reduce((a, x) => a + (x - mean) ** 2, 0) / n;
+  const skew = z.reduce((a, x) => a + (x - mean) ** 3, 0) / n / m2 ** 1.5;
+  const kurt = z.reduce((a, x) => a + (x - mean) ** 4, 0) / n / m2 ** 2 - 3;
+  assert.ok(Math.abs(skew) < 0.08 && Math.abs(kurt) < 0.15, `skew ${skew}, kurt ${kurt}`);
+  const tail = z.filter((x) => Math.abs(x) > 2).length / n;
+  assert.ok(Math.abs(tail - 0.0455) < 0.006, `P(|z|>2) = ${tail}`);
+  let pair = 0;
+  for (let i = 0; i < n; i += 2) pair += z[i] * z[i + 1];
+  assert.ok(Math.abs(pair / (n / 2)) < 0.04, "z0 y z1 de cada par deben ser independientes");
+});
+
+test("Cholesky: L·Lᵀ reproduce la matriz, la identidad es el caso sin correlación y la validación rechaza lo imposible", () => {
+  assert.equal(choleskyFactor(0, 0, 0), IDENTITY_CHOL);
+  const [r12, r13, r23] = [0.5, -0.3, 0.4];
+  const L = choleskyFactor(r12, r13, r23);
+  assert.ok(Math.abs(L.l21 - r12) < 1e-12 && Math.abs(L.l31 - r13) < 1e-12);
+  assert.ok(Math.abs(L.l21 * L.l31 + L.l22 * L.l32 - r23) < 1e-12, "ρ23 = L21·L31 + L22·L32");
+  assert.ok(Math.abs(L.l31 ** 2 + L.l32 ** 2 + L.l33 ** 2 - 1) < 1e-12, "fila 3 de norma 1");
+  assert.equal(isValidCorrelation(0.5, 0.3, 0.2), true);
+  assert.equal(isValidCorrelation(0.9, 0.9, -0.9), false);
+  assert.equal(isValidCorrelation(1, 0, 0), false);
+  assert.equal(isValidCorrelation(NaN, 0, 0), false);
+  assert.throws(() => simulate({ ...base, rhoCapexCf1: 0.9, rhoCapexG: 0.9, rhoCf1G: -0.9 }, seeded()), RangeError);
+});
+
+test("Cholesky: las correlaciones muestrales de los choques coinciden con las pedidas (±0,03)", () => {
+  const d = seeded(2026), o = new Float64Array(3);
+  for (const [r12, r13, r23] of [[0.5, -0.3, 0.4], [0.7, 0, 0], [0, 0, 0.8], [-0.6, 0.5, -0.2]]) {
+    const L = choleskyFactor(r12, r13, r23), c = [0, 0, 0];
+    for (let i = 0; i < d.n; i++) {
+      correlatedShocks(L, d.zCapex[i], d.zCf1[i], d.zGrowth[i], o);
+      c[0] += o[0] * o[1]; c[1] += o[0] * o[2]; c[2] += o[1] * o[2];
+    }
+    [r12, r13, r23].forEach((r, k) => assert.ok(Math.abs(c[k] / d.n - r) < 0.03, `ρ pedida ${r}, muestral ${c[k] / d.n}`));
+  }
+});
+
+test("correlación 0 = comportamiento anterior; la correlación positiva CF1–g sube el VAN medio (covarianza)", () => {
+  const d = seeded(2026);
+  const m0 = simulate(base, d).metrics, mz = simulate({ ...base, rhoCapexCf1: 0, rhoCapexG: 0, rhoCf1G: 0 }, d).metrics;
+  assert.deepEqual(m0, mz);
+  const mp = simulate({ ...base, rhoCf1G: 0.6 }, d).metrics;
+  assert.ok(mp.meanNpv > m0.meanNpv + 5000, `${mp.meanNpv} vs ${m0.meanNpv}`);
+});
+
+test("regla óptima: sin correlación decide igual que el umbral t2/(d·A) en los 10.000 escenarios", () => {
+  const d = seeded(5), opt = { ...gate, gateRule: "optimal" }, f = new Float64Array(5);
+  let mismatches = 0, abandoned = 0;
+  for (let s = 0; s < d.n; s++) {
+    const ab = scenarioFlows(opt, d.zCapex[s], d.zCf1[s], d.zGrowth[s], f);
+    const capex = clamp(opt.capexMean + opt.capexStd * d.zCapex[s], 90000, 5e6);
+    const cf1 = clamp(opt.cf1Mean + opt.cf1Std * d.zCf1[s], -150000, 3e6);
+    if (ab !== (cf1 < gateThreshold(opt, Math.max(0, capex - 90000)))) mismatches++;
+    if (ab) abandoned++;
+  }
+  assert.equal(mismatches, 0);
+  assert.ok(abandoned > 800 && abandoned < 1600);
+});
+
+test("regla óptima con correlación: umbral más alto, mayor valor de la opción y supera a cualquier umbral fijo", () => {
+  const d = seeded(2026);
+  const optInd = { ...gate, gateRule: "optimal" }, optCor = { ...gate, gateRule: "optimal", rhoCf1G: 0.6 };
+  assert.ok(Math.abs(gateThreshold(optCor, 160000) - 56384) < 2, `umbral ${gateThreshold(optCor, 160000)}`);
+  const vInd = simulate(optInd, d).metrics.breakdown, vCor = simulate(optCor, d).metrics.breakdown;
+  const val = (b) => Math.round(b.meanGate - b.meanDefer);
+  assert.deepEqual([val(vInd), val(vCor)], [5017, 6994]);
+  const best = simulate(optCor, d).metrics.meanNpv;
+  for (const k of [0, 0.5, 1, 1.5, 2]) assert.ok(best > simulate({ ...gate, rhoCf1G: 0.6, gateK: k }, d).metrics.meanNpv, `k=${k}`);
+});
+
+test("TIR mediana de pantalla = mediana de las TIR del CSV (paridad sobre los 10.000 escenarios)", () => {
+  const run = simulate(gate, seeded(2026));
+  const irrs = scenarioRows(run).map((r) => r.irr).filter((x) => !Number.isNaN(x)).sort((a, b) => a - b);
+  assert.equal(run.metrics.medianIrr, irrs[Math.floor(irrs.length * 0.5)]);
 });

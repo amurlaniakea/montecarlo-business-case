@@ -9,7 +9,9 @@
 //   CF1   ~ N(cf1Mean, cf1Std)      recortado a [-150.000, 3.000.000]
 //   g     ~ N(gMean, gStd)          recortado a [-0,65, 1,50]
 //   CF2 = CF1·(1+g), CF3 = CF2·(1+g), CF4 = CF3·(1+g)   (mismo g los tres años)
-//   Las tres normales son independientes (sin correlación, sin valor terminal, sin impuestos).
+//   Las tres normales base son independientes; la correlación opcional (rhoCapexCf1, rhoCapexG, rhoCf1G)
+//   se aplica con la factorización de Cholesky sobre esas mismas normales, de modo que los números
+//   aleatorios comunes se conservan. Sin valor terminal ni impuestos.
 
 export const N_SCENARIOS = 10000;
 export const TRANCHE_1 = 90000;
@@ -24,11 +26,47 @@ export const DEFAULT_PARAMS = Object.freeze({
   gMean: 0.12, gStd: 0.08,
   wacc: 0.10, stageGate: false,
   gateK: 1,            // umbral de abandono: CF1 < μ − k·σ  (regla «fixed»)
-  gateRule: "fixed"    // "fixed" (μ − kσ) | "optimal" (continuar sii el VAN esperado de seguir supera el 2.º tramo)
+  gateRule: "fixed",   // "fixed" (μ − kσ) | "optimal" (continuar sii el VAN esperado de seguir supera el 2.º tramo)
+  rhoCapexCf1: 0, rhoCapexG: 0, rhoCf1G: 0   // correlaciones CAPEX–CF1, CAPEX–g, CF1–g
 });
 
 export function clamp(v, min, max) {
   return v < min ? min : (v > max ? max : v);
+}
+
+export const IDENTITY_CHOL = Object.freeze({ l21: 0, l22: 1, l31: 0, l32: 0, l33: 1, identity: true });
+
+/**
+ * Factor de Cholesky L (triangular inferior, L·Lᵀ = Σ) de la matriz de correlación 3×3 de
+ * (CAPEX, CF1, g). Devuelve null si la matriz no es definida positiva.
+ */
+export function choleskyFactor(r12, r13, r23) {
+  if (![r12, r13, r23].every((r) => Number.isFinite(r) && Math.abs(r) < 1)) return null;
+  if (!r12 && !r13 && !r23) return IDENTITY_CHOL;
+  const l22 = Math.sqrt(1 - r12 * r12);
+  const l32 = (r23 - r12 * r13) / l22;
+  const rest = 1 - r13 * r13 - l32 * l32;
+  if (!(rest > 1e-9)) return null;
+  return { l21: r12, l22, l31: r13, l32, l33: Math.sqrt(rest), identity: false };
+}
+
+export function isValidCorrelation(r12, r13, r23) {
+  return choleskyFactor(r12, r13, r23) !== null;
+}
+
+function cholOf(p) {
+  if (p.chol) return p.chol;
+  const L = choleskyFactor(p.rhoCapexCf1 || 0, p.rhoCapexG || 0, p.rhoCf1G || 0);
+  if (!L) throw new RangeError("Matriz de correlación no definida positiva");
+  return L;
+}
+
+/** Normales correlacionadas (z0, z1c, z2c) a partir de tres normales independientes. */
+export function correlatedShocks(L, z0, z1, z2, out) {
+  out[0] = z0;
+  out[1] = L.l21 * z0 + L.l22 * z1;
+  out[2] = L.l31 * z0 + L.l32 * z1 + L.l33 * z2;
+  return out;
 }
 
 /** Par de normales estándar por Box-Muller a partir de dos uniformes. */
@@ -74,19 +112,53 @@ export function mulberry32(seed) {
 
 const S = new Float64Array(3);   // muestra [CAPEX, CF1, g] ya recortada (sin reserva por llamada)
 
+/** Valor actual en el año 1 de CF2..CF4 por euro de CF1: E[(1+g)]/d² + E[(1+g)²]/d³ + E[(1+g)³]/d⁴, con g ~ N(mg, vg). */
+function annuityFactor(mg, vg, wacc) {
+  const d = 1 + wacc, m = 1 + mg;
+  return m / d ** 2 + (m * m + vg) / d ** 3 + (m ** 3 + 3 * m * vg) / d ** 4;
+}
+
+/**
+ * Regla óptima: ¿conviene seguir? En el año 1 se conocen CAPEX y CF1 (g sigue incierto). Seguir vale
+ * −t2/d + CF1·A, con A calculada con la ley de g condicionada a lo observado: con correlación,
+ * g | (CAPEX, CF1) ~ N(μg + σg·(L31·s0 + L32·z1), (σg·L33)²), donde s0 y z1 son los choques
+ * observados. Sin correlación se reduce a g ~ N(μg, σg²). Usa los momentos de la normal sin
+ * recortar (aproximación; el error es < 2 % dentro de los rangos de la interfaz).
+ */
+function shouldContinue(p, L, capex, cf1, t2) {
+  const s0 = p.capexStd > 0 ? (capex - p.capexMean) / p.capexStd : 0;
+  const s1 = p.cf1Std > 0 ? (cf1 - p.cf1Mean) / p.cf1Std : 0;
+  const z1 = L.l22 > 0 ? (s1 - L.l21 * s0) / L.l22 : 0;
+  const mg = p.gMean + p.gStd * (L.l31 * s0 + L.l32 * z1);
+  const vg = (p.gStd * L.l33) ** 2;
+  const d = 1 + p.wacc;
+  return cf1 * annuityFactor(mg, vg, p.wacc) > t2 / d;
+}
+
 /**
  * Umbral de CF1 por debajo del cual el Stage-Gate abandona, dado el 2.º tramo `t2` (€).
  * - "fixed":   μ_CF1 − k·σ_CF1 (k = p.gateK, por defecto 1).
- * - "optimal": solo se observa CF1 (g sigue siendo incierto). Seguir vale, en el año 1,
- *   −t2/d + CF1·A, con A = E[(1+g)]/d² + E[(1+g)²]/d³ + E[(1+g)³]/d⁴ (momentos de la normal
- *   sin recortar), así que se continúa sii CF1 > t2 / (d·A). Es la regla que maximiza el VAN
- *   esperado entre las reglas «umbral sobre CF1»; ignora el recorte de g (aproximación).
+ * - "optimal": CF1 > t2/(d·A) sin correlación (A con los momentos de g). Con correlación el
+ *   umbral depende del CAPEX observado y de la información que CF1 da sobre g; aquí se devuelve el
+ *   umbral con CAPEX en su media, hallado por bisección (la decisión real se toma por escenario).
  */
 export function gateThreshold(p, t2) {
   if (p.gateRule !== "optimal") return p.cf1Mean - (p.gateK ?? 1) * p.cf1Std;
-  const d = 1 + p.wacc, m = 1 + p.gMean, v = p.gStd * p.gStd;
-  const A = m / d ** 2 + (m * m + v) / d ** 3 + (m ** 3 + 3 * m * v) / d ** 4;
-  return A > 0 ? t2 / (d * A) : Infinity;
+  const L = cholOf(p);
+  const d = 1 + p.wacc;
+  if (L.identity) {
+    const A = annuityFactor(p.gMean, p.gStd * p.gStd, p.wacc);
+    return A > 0 ? t2 / (d * A) : Infinity;
+  }
+  if (t2 <= 0) return 0;
+  const cont = (x) => shouldContinue(p, L, p.capexMean, x, t2);
+  let lo = 0, hi = SAMPLE_BOUNDS.cf1Max;
+  if (!cont(hi)) return Infinity;
+  for (let i = 0; i < 60; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (cont(mid)) hi = mid; else lo = mid;
+  }
+  return hi;
 }
 
 /**
@@ -100,9 +172,12 @@ export function gateThreshold(p, t2) {
  */
 export function scenarioFlows(p, zCapex, zCf1, zGrowth, out, variant = p.stageGate ? 2 : -1) {
   const b = SAMPLE_BOUNDS;
+  const L = cholOf(p);
+  const zc1 = L.l21 * zCapex + L.l22 * zCf1;
+  const zcg = L.l31 * zCapex + L.l32 * zCf1 + L.l33 * zGrowth;
   S[0] = clamp(p.capexMean + p.capexStd * zCapex, variant === -1 ? b.capexMin : TRANCHE_1, b.capexMax);
-  S[1] = clamp(p.cf1Mean + p.cf1Std * zCf1, b.cf1Min, b.cf1Max);
-  S[2] = clamp(p.gMean + p.gStd * zGrowth, b.gMin, b.gMax);
+  S[1] = clamp(p.cf1Mean + p.cf1Std * zc1, b.cf1Min, b.cf1Max);
+  S[2] = clamp(p.gMean + p.gStd * zcg, b.gMin, b.gMax);
   const capex = S[0], cf1 = S[1], g = S[2];
   if (variant <= 0) {
     out[0] = -capex; out[1] = cf1;
@@ -112,7 +187,8 @@ export function scenarioFlows(p, zCapex, zCf1, zGrowth, out, variant = p.stageGa
   const t1 = Math.min(TRANCHE_1, capex);
   const t2 = Math.max(0, capex - t1);
   out[0] = -t1;
-  if (variant === 2 && cf1 < gateThreshold(p, t2)) {
+  const abandon = variant === 2 && (p.gateRule === "optimal" ? !shouldContinue(p, L, capex, cf1, t2) : cf1 < p.cf1Mean - (p.gateK ?? 1) * p.cf1Std);
+  if (abandon) {
     out[1] = cf1; out[2] = 0; out[3] = 0; out[4] = 0;
     return true;
   }
@@ -203,11 +279,12 @@ export function buildHistogram(npv, sorted, baseNpv, numBins = 60) {
 
 /**
  * Simulación completa sobre normales ya generadas.
- * `irrStride`: la TIR mediana se calcula cada `irrStride` escenarios (por defecto 10 → 1.000 TIR);
- * el CSV calcula la TIR de los 10.000 escenarios al exportar.
+ * `irrStride`: la TIR mediana se calcula cada `irrStride` escenarios (por defecto 1: los 10.000,
+ * unos 3-4 ms más que con 1 de cada 10, que daba un error mediano de 0,5 pp y máximo de 1,5 pp).
  * Devuelve métricas, histograma y los flujos reales de cada escenario (para el CSV).
  */
-export function simulate(params, draws, { irrStride = 10 } = {}) {
+export function simulate(rawParams, draws, { irrStride = 1 } = {}) {
+  const params = { ...rawParams, chol: cholOf(rawParams) };   // Cholesky una sola vez por simulación
   const n = draws.n;
   const f = new Float64Array(5);
   const flows = new Float64Array(n * 5);
